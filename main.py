@@ -6,7 +6,6 @@
     python main.py --upload                     # đẩy video có tai nạn lên Google Drive
 """
 import argparse
-import csv
 from pathlib import Path
 
 from thuattoan.win_loss import win_loss
@@ -21,20 +20,28 @@ def find_videos(paths):
     for p in map(Path, paths):
         if p.is_dir():
             videos += sorted(f for f in p.iterdir() if f.suffix.lower() in VIDEO_EXT)
-        else:
+        elif p.is_file():
             videos.append(p)
+        else:
+            print(f"Bỏ qua, không tồn tại: {p}")
     return videos
 
 
 def run_all(videos, model, out_dir):
     """Chạy từng video, lưu CSV chi tiết và một file tổng hợp. Trả về các dòng tổng hợp."""
     out_dir = Path(out_dir)
-    summary = []
+    summary, used = [], set()
     for video in videos:
+        name, i = video.stem, 2
+        if name.lower() in used:                   # tránh ghi đè CSV của video trùng tên
+            name = f"{video.stem}_{video.suffix[1:]}"
+        while name.lower() in used:
+            name, i = f"{video.stem}_{i}", i + 1
+        used.add(name.lower())
         print(f"\n===== {video.name} =====")
         try:
             rows = win_loss.run(video, model)
-            win_loss.save_csv(out_dir / f"{video.stem}.csv", rows)
+            win_loss.save_csv(out_dir / f"{name}.csv", rows)
             hits = [r for r in rows if r["confirmed"] is True]
             summary.append({
                 "video": video.name,
@@ -68,7 +75,11 @@ def main():
     from ultralytics import YOLO
 
     model = YOLO(a.model)
-    print("Lớp của model:", model.names, "(cần 0 = accident, 1 = no accident)")
+    print("Lớp của model:", model.names)
+    try:
+        win_loss.check_classes(model.names)
+    except ValueError as e:
+        raise SystemExit(str(e))
     summary = run_all(videos, model, a.out)
 
     print("\n===== TỔNG HỢP =====")

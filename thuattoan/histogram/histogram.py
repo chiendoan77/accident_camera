@@ -42,14 +42,15 @@ def is_scene_change(prev_frame, cur_frame):
 
 
 # ---------- Xử lý cả video ----------
-def video_scores(video_path):
-    """Trả về (scores, fps); scores[t] là độ khác giữa khung t-1 và t."""
+def video_scores(video_path, first=0, last=None):
+    """Trả về (scores, fps) của đoạn [first, last); scores[t] là độ khác giữa khung first+t-1 và first+t."""
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise FileNotFoundError(f"Không mở được video: {video_path}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 25
+    cap.set(cv2.CAP_PROP_POS_FRAMES, first)
     prev, scores = None, []
-    while True:
+    while last is None or first + len(scores) < last:
         ok, frame = cap.read()
         if not ok:
             break
@@ -110,7 +111,7 @@ if __name__ == "__main__":
 
     root = Path(__file__).resolve().parents[2]
     ap = argparse.ArgumentParser()
-    ap.add_argument("video", nargs="?", default=root / "video_inputt" / "NoE6K0vNiB0.mp4")
+    ap.add_argument("video")
     ap.add_argument("--out", default=root / "runs" / "histogram")
     args = ap.parse_args()
 
