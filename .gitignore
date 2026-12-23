@@ -1,0 +1,22 @@
+/client_secret_945038624-tsbia2prlsnbk63q7qftlql3o2fc19f5.apps.googleusercontent.com.json
+/token.json
+/__pycache__
+/best.pt
+
+# Model weights
+*.pt
+*.pth
+*.onnx
+
+# Video files
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.wmv
+*.flv
+*.webm
+
+# Large image / dataset files (optional)
+*.zip
+*.rar
