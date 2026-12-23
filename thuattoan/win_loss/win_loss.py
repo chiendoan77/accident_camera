@@ -69,8 +69,8 @@ def judge_frames(model, frames):
 
 
 # ---------- Cả video ----------
-def iter_windows(video_path, cuts=()):
-    """Sinh (start, end, fps, frames) cho từng cửa sổ 3 giây, không vượt qua điểm chuyển cảnh."""
+def iter_windows(video_path):
+    """Sinh (start, end, fps, frames) cho từng cửa sổ 3 giây, không chồng nhau."""
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise FileNotFoundError(f"Không mở được video: {video_path}")
@@ -78,7 +78,6 @@ def iter_windows(video_path, cuts=()):
     size = int(round(WINDOW_S * fps))
     n = WINDOW_S * FRAMES_PER_S
     picks = {int((i + 0.5) * size / n) for i in range(n)}   # vị trí lấy mẫu trong cửa sổ
-    cuts = set(cuts)
     start, idx, frames = 0, 0, []
     while True:
         ok, frame = cap.read()
@@ -87,7 +86,7 @@ def iter_windows(video_path, cuts=()):
         if idx - start in picks:
             frames.append(frame)
         idx += 1
-        if idx - start == size or idx in cuts:
+        if idx - start == size:
             yield start, idx, fps, frames
             start, frames = idx, []
     cap.release()
@@ -95,20 +94,27 @@ def iter_windows(video_path, cuts=()):
         yield start, idx, fps, frames
 
 
+def find_scene(video_path, start, end, fps):
+    """Tách màu (histogram) quanh cửa sổ [start, end); trả về cảnh chiếm nhiều khung nhất của cửa sổ."""
+    first = max(0, start - int(round(WINDOW_S * fps)))
+    scores, _ = video_scores(video_path, first, end + int(round(3 * fps)))   # 3s sau: CCTV cần xét
+    cuts, _ = detect_cuts(scores, fps)
+    bounds = [first, *(first + c for c in cuts), first + len(scores)]
+    return max(zip(bounds, bounds[1:]), key=lambda s: min(s[1], end) - max(s[0], start))
+
+
 def run(video_path, model):
-    scores, scene_fps = video_scores(video_path)
-    cuts, _ = detect_cuts(scores, scene_fps)
-    bounds = [0, *cuts, len(scores)]
     rows = []
-    for start, end, fps, frames in iter_windows(video_path, cuts):
+    for start, end, fps, frames in iter_windows(video_path):
         label, votes = judge_frames(model, frames)
         camera, confirmed, position = "", "", ""
         print(f"{start / fps:6.2f}-{end / fps:6.2f}s  accident {votes.count('accident')}/{len(votes)}"
               f"  no_accident {votes.count('no_accident')}/{len(votes)}  -> {label}")
         if label == "accident":                  # chỉ kích hoạt khi accident thắng
-            camera, _ = classify_segment(video_path, start, end, fps)
-            scene = next((a, b) for a, b in zip(bounds, bounds[1:]) if a <= start < b)
-            out = HANDLERS[camera](video_path, start, end, scene)   # end = mốc xác nhận accident
+            scene = find_scene(video_path, start, end, fps)
+            first, last = max(start, scene[0]), min(end, scene[1])
+            camera, _ = classify_segment(video_path, first, last, fps)
+            out = HANDLERS[camera](video_path, first, last, scene)  # last = mốc xác nhận accident
             if isinstance(out, dict):                    # cctv trả thêm vị trí va chạm
                 confirmed, position = out["accident"], out["position"] or ""
             else:
