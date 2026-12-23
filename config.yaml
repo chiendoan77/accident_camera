@@ -34,8 +34,8 @@ cctv:
   weights: yolov8s.pt
   before_s: 5.0
   after_s: 3.0
-  move_kmh: 15.0
-  stop_kmh: 3.0
+  move_kmh: 8.0
+  stop_kmh: 5.0
   drop_s: 1.0
   hold_s: 0.8
   conf: 0.15
