@@ -3,6 +3,7 @@
     python main.py                              # mọi video trong video_inputt
     python main.py video_inputt/v1.mp4          # một hoặc nhiều video
     python main.py --model best.pt --out runs/main
+    python main.py --frames-per-s 6              # số khung lấy mỗi giây
     python main.py --upload                     # đẩy video có tai nạn lên Google Drive
     python main.py --drive                      # đọc video từ thư mục Drive mặc định
     python main.py --drive ID_THU_MUC --upload  # thư mục khác, rồi upload video tai nạn
@@ -76,7 +77,7 @@ def process(video, model, out_dir, make_video, upload, service=None):
     rows = win_loss.run(video, model, alarm)
     win_loss.save_csv(out_dir / "windows.csv", rows)
     times = [round(r["time"], 2) for r in alarm.records]
-    report.save_chart(out_dir / "chart.png", rows, video.name, times, FREEZE_S)
+    report.save_chart(out_dir / "chart.png", rows, video.name, times, FREEZE_S, win_loss.WIN_RATIO)
     if make_video:
         report.save_video(out_dir / "result.mp4", video, rows)
     hits = alarm.records
@@ -158,7 +159,12 @@ def main():
     ap.add_argument("--out", default=cfg["output"])
     ap.add_argument("--upload", action="store_true", default=cfg["upload"], help="upload video có tai nạn lên Drive")
     ap.add_argument("--no-video", action="store_true", default=not cfg["save_video"], help="không xuất video MP4")
+    ap.add_argument("--frames-per-s", type=int, default=win_loss.FRAMES_PER_S,
+                    help="số khung lấy mỗi giây để bỏ phiếu")
     a = ap.parse_args()
+    if a.frames_per_s < 1:
+        ap.error("--frames-per-s phải >= 1")
+    win_loss.FRAMES_PER_S = a.frames_per_s
 
     if a.drive is not None and a.videos:
         raise SystemExit("Chọn một trong hai: video trên máy hoặc --drive.")

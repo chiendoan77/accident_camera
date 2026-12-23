@@ -1,15 +1,17 @@
 """Bỏ phiếu thắng/thua theo cửa sổ 3 giây; chỉ khi "accident" thắng mới xét cctvORdash.
 
-Mỗi giây lấy 3 khung cách đều -> tối đa 9 khung / cửa sổ.
-  accident    : class 0 thắng >= 70% số khung (9 khung thì cần >= 7)
-  no_accident : class 1 thắng >= 70% số khung
-  unknow      : còn lại (bằng nhau, quá sát, không ai đủ 70%)
+Mỗi giây lấy FRAMES_PER_S khung cách đều -> tối đa WINDOW_S * FRAMES_PER_S khung / cửa sổ.
+  accident    : class 0 thắng >= WIN_RATIO số khung
+  no_accident : class 1 thắng >= WIN_RATIO số khung
+  unknow      : còn lại (bằng nhau, quá sát, không ai đủ tỉ lệ)
+Chỉnh trong config.yaml (mục win_loss) hoặc --frames-per-s.
 
 Chạy từ thư mục gốc dự án:
     python -m thuattoan.win_loss.win_loss video_inputt/v1.mp4 --model best.pt
 """
 import argparse
 import csv
+import math
 from pathlib import Path
 
 import cv2
@@ -55,8 +57,14 @@ def frame_vote(acc, no_acc):
 
 
 # ---------- Quyết định cho 1 cửa sổ ----------
+def window_frames():
+    """Số khung lấy mẫu trong 1 cửa sổ đầy đủ."""
+    return max(1, int(round(WINDOW_S * FRAMES_PER_S)))
+
+
 def decide(votes):
-    if len(votes) < MIN_FRAMES:
+    # lấy ít khung/giây thì ngưỡng tối thiểu cũng hạ theo (không quá nửa cửa sổ)
+    if len(votes) < min(MIN_FRAMES, math.ceil(window_frames() / 2)):
         return "unknow"
     for label in ("accident", "no_accident"):
         if votes.count(label) / len(votes) >= WIN_RATIO:
@@ -65,7 +73,7 @@ def decide(votes):
 
 
 def judge_frames(model, frames):
-    """Đưa vào tối đa 9 khung, trả về (nhãn, danh sách phiếu). Dùng được ở nơi khác."""
+    """Đưa vào các khung của 1 cửa sổ, trả về (nhãn, danh sách phiếu). Dùng được ở nơi khác."""
     votes = [frame_vote(*frame_scores(model, f)) for f in frames]
     return decide(votes), votes
 
@@ -78,7 +86,7 @@ def iter_windows(video_path):
         raise FileNotFoundError(f"Không mở được video: {video_path}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 25
     size = int(round(WINDOW_S * fps))
-    n = WINDOW_S * FRAMES_PER_S
+    n = window_frames()
     picks = {int((i + 0.5) * size / n) for i in range(n)}   # vị trí lấy mẫu trong cửa sổ
     start, idx, frames = 0, 0, []
     while True:
@@ -112,7 +120,7 @@ def run(video_path, model, alarm=None):
         scores = [frame_scores(model, f) for f in frames]
         votes = [frame_vote(*s) for s in scores]
         label = decide(votes)
-        step = (WINDOW_S * fps) / (WINDOW_S * FRAMES_PER_S)          # khoảng cách giữa 2 khung mẫu
+        step = (WINDOW_S * fps) / window_frames()          # khoảng cách giữa 2 khung mẫu
         series = [((start + int((i + 0.5) * step)) / fps, *s) for i, s in enumerate(scores)]
         camera, confirmed, position, state = "", "", "", ""
         print(f"{start / fps:6.2f}-{end / fps:6.2f}s  accident {votes.count('accident')}/{len(votes)}"
@@ -157,7 +165,11 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("video")
     ap.add_argument("--model", default="best.pt")
+    ap.add_argument("--frames-per-s", type=int, default=FRAMES_PER_S, help="số khung lấy mỗi giây")
     args = ap.parse_args()
+    if args.frames_per_s < 1:
+        ap.error("--frames-per-s phải >= 1")
+    FRAMES_PER_S = args.frames_per_s
 
     model = YOLO(args.model)
     print("Lớp của model:", model.names)

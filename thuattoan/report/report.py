@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 COLORS = {"accident": "#d62728", "no_accident": "#2ca02c", "unknow": "#7f7f7f"}
 
 
-def save_chart(path, rows, title, alarms=(), freeze_s=30.0):
+def save_chart(path, rows, title, alarms=(), freeze_s=30.0, win_ratio=0.7):
     """Trên: biến thiên độ tin cậy theo thời gian. Dưới: tỷ lệ phiếu. Kèm mốc báo động."""
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 6.5), sharex=True)
@@ -26,7 +26,7 @@ def save_chart(path, rows, title, alarms=(), freeze_s=30.0):
     mid = [(r["start_s"] + r["end_s"]) / 2 for r in rows]
     ratio = [100 * r["accident"] / max(r["frames"], 1) for r in rows]
     ax2.plot(mid, ratio, color=COLORS["accident"], marker="o", lw=1.5, label="% khung accident")
-    ax2.axhline(70, color="black", ls="--", lw=.8, label="ngưỡng 70%")
+    ax2.axhline(100 * win_ratio, color="black", ls="--", lw=.8, label=f"ngưỡng {win_ratio:.0%}")
     for r, x, y in zip(rows, mid, ratio):
         if r["camera"]:
             ax2.annotate(r["camera"], (x, y), textcoords="offset points", xytext=(0, 6),
