@@ -3,7 +3,7 @@
 # File phải nằm ở thư mục gốc dự án, cạnh main.py.
 
 main:
-  input: video_inputt        # thư mục video (hoặc một file)
+  input: video_input        # thư mục video (hoặc một file)
   model: best.pt             # class 0 = accident, 1 = no accident
   output: runs/main          # mỗi video một thư mục con
   save_video: true
@@ -11,6 +11,7 @@ main:
 
 win_loss:
   window_s: 3                # độ dài cửa sổ bỏ phiếu (giây)
+  step_s: 1                 # cửa sổ trượt mỗi 1s; đặt bằng window_s để về kiểu 0-3-6
   frames_per_s: 4
   win_ratio: 0.6            # tỉ lệ phiếu để thắng
   min_gap: 0.1              # chênh độ tin cậy tối thiểu

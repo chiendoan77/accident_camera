@@ -18,7 +18,7 @@ def save_chart(path, rows, title, alarms=(), freeze_s=30.0, win_ratio=0.7):
     """Trên: biến thiên độ tin cậy theo thời gian. Dưới: tỷ lệ phiếu. Kèm mốc báo động."""
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(14, 6.5), sharex=True)
-    series = [p for r in rows for p in r["series"]]
+    series = sorted({p[0]: p for r in rows for p in r["series"]}.values())   # bỏ điểm trùng giữa các cửa sổ
     if series:
         t, acc, no = zip(*series)
         ax1.plot(t, acc, color=COLORS["accident"], marker=".", lw=1.2, label="accident")

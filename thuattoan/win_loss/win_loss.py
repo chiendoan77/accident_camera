@@ -1,4 +1,4 @@
-"""Bỏ phiếu thắng/thua theo cửa sổ 3 giây; chỉ khi "accident" thắng mới xét cctvORdash.
+"""Bỏ phiếu thắng/thua theo cửa sổ trượt 3 giây, mỗi STEP_S giây xét một lần; chỉ khi "accident" thắng mới xét cctvORdash.
 
 Mỗi giây lấy FRAMES_PER_S khung cách đều -> tối đa WINDOW_S * FRAMES_PER_S khung / cửa sổ.
   accident    : class 0 thắng >= WIN_RATIO số khung
@@ -21,6 +21,7 @@ from thuattoan.config import apply
 from thuattoan.histogram.histogram import detect_cuts, video_scores
 
 WINDOW_S = 3
+STEP_S = 1.0         # cửa sổ trượt mỗi lần chừng này giây (bằng WINDOW_S: không chồng nhau)
 FRAMES_PER_S = 3
 WIN_RATIO = 0.70
 MIN_GAP = 0.10       # 1 khung: hai độ tin cậy chênh dưới mức này thì không tính bên nào thắng
@@ -80,28 +81,31 @@ def judge_frames(model, frames):
 
 # ---------- Cả video ----------
 def iter_windows(video_path):
-    """Sinh (start, end, fps, frames) cho từng cửa sổ 3 giây, không chồng nhau."""
+    """Sinh (start, end, fps, samples) cho từng cửa sổ trượt; samples = [(số khung, ảnh), ...]."""
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise FileNotFoundError(f"Không mở được video: {video_path}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 25
     size = int(round(WINDOW_S * fps))
+    step = min(size, max(1, int(round(STEP_S * fps))))          # không để hở giữa 2 cửa sổ
     n = window_frames()
-    picks = {int((i + 0.5) * size / n) for i in range(n)}   # vị trí lấy mẫu trong cửa sổ
-    start, idx, frames = 0, 0, []
+    picks = sorted({int((i + 0.5) * size / n) for i in range(n)})   # vị trí lấy mẫu trong cửa sổ
+    start, idx, buf = 0, 0, {}                                  # buf: chỉ giữ các khung được lấy mẫu
     while True:
         ok, frame = cap.read()
         if not ok:
             break
-        if idx - start in picks:
-            frames.append(frame)
+        if any(idx >= p and (idx - p) % step == 0 for p in picks):
+            buf[idx] = frame
         idx += 1
-        if idx - start == size:
-            yield start, idx, fps, frames
-            start, frames = idx, []
+        if idx == start + size:
+            yield start, idx, fps, [(start + p, buf[start + p]) for p in picks]
+            start += step
+            buf = {j: f for j, f in buf.items() if j >= start}
     cap.release()
-    if idx > start:
-        yield start, idx, fps, frames
+    covered = start - step + size if start else 0               # đã xét tới khung nào
+    if idx > covered:                                           # đoạn đuôi ngắn hơn 1 cửa sổ
+        yield start, idx, fps, [(start + p, buf[start + p]) for p in picks if start + p < idx]
 
 
 def find_scene(video_path, start, end, fps):
@@ -115,13 +119,17 @@ def find_scene(video_path, start, end, fps):
 
 def run(video_path, model, alarm=None):
     """Trả về danh sách dòng kết quả; alarm (nếu có) nhận các tai nạn đã xác nhận."""
-    rows = []
-    for start, end, fps, frames in iter_windows(video_path):
-        scores = [frame_scores(model, f) for f in frames]
+    rows, cache = [], {}
+    for start, end, fps, samples in iter_windows(video_path):
+        # các cửa sổ chồng nhau: mỗi khung chỉ chạy model một lần
+        cache = {j: s for j, s in cache.items() if j >= start}
+        for j, frame in samples:
+            if j not in cache:
+                cache[j] = frame_scores(model, frame)
+        scores = [cache[j] for j, _ in samples]
         votes = [frame_vote(*s) for s in scores]
         label = decide(votes)
-        step = (WINDOW_S * fps) / window_frames()          # khoảng cách giữa 2 khung mẫu
-        series = [((start + int((i + 0.5) * step)) / fps, *s) for i, s in enumerate(scores)]
+        series = [(j / fps, *s) for (j, _), s in zip(samples, scores)]
         camera, confirmed, position, state = "", "", "", ""
         print(f"{start / fps:6.2f}-{end / fps:6.2f}s  accident {votes.count('accident')}/{len(votes)}"
               f"  no_accident {votes.count('no_accident')}/{len(votes)}  -> {label}")
