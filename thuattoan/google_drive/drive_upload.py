@@ -1,4 +1,4 @@
-"""Đẩy video tai nạn lên thư mục "accident" trên Google Drive.
+"""Đọc video từ Google Drive và đẩy video tai nạn lên thư mục "accident".
 
     pip install google-api-python-client google-auth-oauthlib
     python -m thuattoan.google_drive.drive_upload video_inputt/v1.mp4 video_inputt/v2.mp4
@@ -7,6 +7,7 @@
 Lần đầu chạy sẽ mở trình duyệt để đăng nhập, sau đó dùng lại token_upload.json.
 """
 import mimetypes
+import re
 from pathlib import Path
 
 from google.auth.exceptions import RefreshError
@@ -14,13 +15,14 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
-from googleapiclient.http import MediaFileUpload
+from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
 
 ROOT = Path(__file__).resolve().parents[2]
 # token riêng: token.json của script phân tích chỉ có quyền đọc, không upload được
 TOKEN_FILE = ROOT / "token_upload.json"
 SCOPES = ["https://www.googleapis.com/auth/drive"]
 
+SOURCE_FOLDER_ID = "1b_-BsRsl6OQS1t9r2VlO1i71jzK3f4rQ"   # thư mục chứa video cần xử lý
 FOLDER_NAME = "accident"
 PARENT_ID = None        # None = My Drive; hoặc dán ID thư mục cha muốn chứa "accident"
 FOLDER_MIME = "application/vnd.google-apps.folder"
@@ -86,6 +88,36 @@ def upload_video(service, path, folder_id):
     return response["id"]
 
 
+def list_videos(service, folder_id):
+    """[{"id", "name"}] mọi video trong thư mục, sắp theo tên."""
+    query = f"'{folder_id}' in parents and mimeType contains 'video/' and trashed = false"
+    files, token = [], None
+    while True:
+        res = service.files().list(q=query, fields="nextPageToken, files(id, name)",
+                                   pageSize=1000, pageToken=token).execute()
+        files += res.get("files", [])
+        token = res.get("nextPageToken")
+        if not token:
+            return sorted(files, key=lambda f: f["name"])
+
+
+def safe_name(name):
+    """Bỏ ký tự không dùng được trong tên file Windows."""
+    return re.sub(r'[<>:"/\\|?*]+', "_", name).strip(" .") or "video.mp4"
+
+
+def download_video(service, file_id, dest):
+    dest = Path(dest)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    request = service.files().get_media(fileId=file_id)
+    with open(dest, "wb") as f:
+        downloader = MediaIoBaseDownload(f, request, chunksize=8 * 1024 * 1024)
+        done = False
+        while not done:
+            _, done = downloader.next_chunk(num_retries=3)
+    return dest
+
+
 def upload_accidents(video_paths, service=None):
     """Upload danh sách video vào thư mục accident. Trả về {tên: ID | None nếu lỗi}."""
     if not video_paths:
@@ -108,4 +140,4 @@ if __name__ == "__main__":
 
     if len(sys.argv) < 2:
         raise SystemExit("Cách dùng: python -m thuattoan.google_drive.drive_upload video1.mp4 [...]")
-    upload_accidents(sys.argv[1:])
+        upload_accidents(sys.argv[1:])
