@@ -142,7 +142,7 @@ def save_debug(path, video_path, first, last, fps, size, tracks, events):
     out.release()
 
 
-def analyze(video_path, accident_time, detector=None, debug_path=None):
+def analyze(video_path, accident_time, detector=None, debug_path=None, scene=None):
     """{"accident": bool, "window", "position": (x, y) | None, "time", "events": [...]}."""
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
@@ -153,6 +153,9 @@ def analyze(video_path, accident_time, detector=None, debug_path=None):
     start_s, end_s = max(0.0, mark - BEFORE_S), mark + AFTER_S
     first, last = int(round(start_s * fps)), int(round(end_s * fps))
 
+    if scene:                             # không theo dõi qua chuyển cảnh (scene tính theo khung)
+        first, last = max(first, scene[0]), min(last, scene[1])
+        start_s, end_s = first / fps, last / fps
     tracks, size = _track(video_path, first, last, detector or load_detector())
     events = find_sudden_stops(tracks, fps, size)
     if debug_path:

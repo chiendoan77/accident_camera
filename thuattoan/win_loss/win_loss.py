@@ -15,6 +15,7 @@ from pathlib import Path
 import cv2
 
 from thuattoan.cctvORdash.cctvORdash import HANDLERS, classify_segment
+from thuattoan.histogram.histogram import detect_cuts, video_scores
 
 WINDOW_S = 3
 FRAMES_PER_S = 3
@@ -22,6 +23,13 @@ WIN_RATIO = 0.70
 MIN_GAP = 0.10       # 1 khung: hai độ tin cậy chênh dưới mức này thì không tính bên nào thắng
 MIN_FRAMES = 6       # đoạn cuối video quá ngắn (ít khung hơn) -> unknow
 ACCIDENT, NO_ACCIDENT = 0, 1
+
+
+def check_classes(names):
+    """Báo lỗi nếu model không theo thứ tự 0 = accident, 1 = no accident."""
+    acc, no_acc = (str(names.get(i, "")).strip().lower() for i in (ACCIDENT, NO_ACCIDENT))
+    if "accident" not in acc or acc.startswith("no") or not no_acc.startswith("no"):
+        raise ValueError(f"Sai lớp của model: {names} (cần 0 = accident, 1 = no accident)")
 
 
 # ---------- Chấm 1 khung ----------
@@ -61,8 +69,8 @@ def judge_frames(model, frames):
 
 
 # ---------- Cả video ----------
-def iter_windows(video_path):
-    """Sinh (start, end, fps, frames) cho từng cửa sổ 3 giây không chồng nhau."""
+def iter_windows(video_path, cuts=()):
+    """Sinh (start, end, fps, frames) cho từng cửa sổ 3 giây, không vượt qua điểm chuyển cảnh."""
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise FileNotFoundError(f"Không mở được video: {video_path}")
@@ -70,6 +78,7 @@ def iter_windows(video_path):
     size = int(round(WINDOW_S * fps))
     n = WINDOW_S * FRAMES_PER_S
     picks = {int((i + 0.5) * size / n) for i in range(n)}   # vị trí lấy mẫu trong cửa sổ
+    cuts = set(cuts)
     start, idx, frames = 0, 0, []
     while True:
         ok, frame = cap.read()
@@ -78,7 +87,7 @@ def iter_windows(video_path):
         if idx - start in picks:
             frames.append(frame)
         idx += 1
-        if idx - start == size:
+        if idx - start == size or idx in cuts:
             yield start, idx, fps, frames
             start, frames = idx, []
     cap.release()
@@ -87,15 +96,19 @@ def iter_windows(video_path):
 
 
 def run(video_path, model):
+    scores, scene_fps = video_scores(video_path)
+    cuts, _ = detect_cuts(scores, scene_fps)
+    bounds = [0, *cuts, len(scores)]
     rows = []
-    for start, end, fps, frames in iter_windows(video_path):
+    for start, end, fps, frames in iter_windows(video_path, cuts):
         label, votes = judge_frames(model, frames)
         camera, confirmed, position = "", "", ""
         print(f"{start / fps:6.2f}-{end / fps:6.2f}s  accident {votes.count('accident')}/{len(votes)}"
               f"  no_accident {votes.count('no_accident')}/{len(votes)}  -> {label}")
         if label == "accident":                  # chỉ kích hoạt khi accident thắng
             camera, _ = classify_segment(video_path, start, end, fps)
-            out = HANDLERS[camera](video_path, start, end)   # end = mốc xác nhận accident
+            scene = next((a, b) for a, b in zip(bounds, bounds[1:]) if a <= start < b)
+            out = HANDLERS[camera](video_path, start, end, scene)   # end = mốc xác nhận accident
             if isinstance(out, dict):                    # cctv trả thêm vị trí va chạm
                 confirmed, position = out["accident"], out["position"] or ""
             else:
@@ -125,6 +138,7 @@ if __name__ == "__main__":
     args = ap.parse_args()
 
     model = YOLO(args.model)
-    print("Lớp của model:", model.names, "(cần 0 = accident, 1 = no accident)")
+    print("Lớp của model:", model.names)
+    check_classes(model.names)
     rows = run(args.video, model)
     save_csv(Path("runs/win_loss") / f"{Path(args.video).stem}.csv", rows)

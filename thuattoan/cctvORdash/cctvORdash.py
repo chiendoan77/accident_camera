@@ -69,7 +69,7 @@ _detector = False
 _cctv_detector = None
 
 
-def run_cctv(video_path, start, end):
+def run_cctv(video_path, start, end, scene=None):
     from thuattoan.cctv.cctv import analyze, load_detector
 
     global _cctv_detector
@@ -78,13 +78,13 @@ def run_cctv(video_path, start, end):
     cap = cv2.VideoCapture(str(video_path))
     fps = cap.get(cv2.CAP_PROP_FPS) or 25
     cap.release()
-    res = analyze(video_path, end / fps, _cctv_detector)
+    res = analyze(video_path, end / fps, _cctv_detector, scene=scene)
     print(f"   -> cctv, mốc {end / fps:.2f}s: {res['accident']}  vị trí {res['position']}")
     return res
 
 
-def run_dashcam(video_path, start, end):
-    from thuattoan.dashcam.dash_cam import has_accident, load_detector
+def run_dashcam(video_path, start, end, scene=None):
+    from thuattoan.dashcam.dash_cam import LOOKBACK_S, has_accident, load_detector
 
     global _detector
     if _detector is False:                       # chỉ nạp YOLO một lần
@@ -92,12 +92,13 @@ def run_dashcam(video_path, start, end):
     cap = cv2.VideoCapture(str(video_path))
     fps = cap.get(cv2.CAP_PROP_FPS) or 25
     cap.release()
-    result = has_accident(video_path, end / fps, _detector)
+    lookback = LOOKBACK_S if scene is None else min(LOOKBACK_S, (end - scene[0]) / fps)
+    result = has_accident(video_path, end / fps, _detector, lookback)
     print(f"   -> dashcam, mốc {end / fps:.2f}s: {result}")
     return result
 
 
-def run_other(video_path, start, end):
+def run_other(video_path, start, end, scene=None):
     print(f"   -> không nhận diện được, bỏ qua khung {start}..{end - 1}")
 
 

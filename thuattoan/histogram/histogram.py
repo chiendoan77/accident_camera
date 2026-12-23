@@ -110,7 +110,7 @@ if __name__ == "__main__":
 
     root = Path(__file__).resolve().parents[2]
     ap = argparse.ArgumentParser()
-    ap.add_argument("video", nargs="?", default=root / "video_inputt" / "NoE6K0vNiB0.mp4")
+    ap.add_argument("video")
     ap.add_argument("--out", default=root / "runs" / "histogram")
     args = ap.parse_args()
 
