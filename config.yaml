@@ -32,7 +32,7 @@ camera_type:                 # phân loại cctv / dashcam
 
 cctv:
   weights: yolov8s.pt
-  before_s: 2.0
+  before_s: 5.0
   after_s: 3.0
   move_kmh: 15.0
   stop_kmh: 3.0
@@ -43,7 +43,7 @@ cctv:
 
 dashcam:
   weights: yolov8n.pt
-  lookback_s: 2.0
+  lookback_s: 5.0
   merge_s: 1.0
   cut_diff: 0.4
   spike_k: 6.0
