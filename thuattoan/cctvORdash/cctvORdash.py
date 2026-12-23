@@ -10,6 +10,7 @@ import argparse
 import cv2
 import numpy as np
 
+from thuattoan.config import apply
 from thuattoan.histogram.histogram import detect_cuts, video_scores
 
 MOVE_PX = 1.0       # nền dịch hơn mức này (khung rộng 448) thì coi là camera đang chuyển động
@@ -17,6 +18,7 @@ CCTV_MAX = 0.35     # tỉ lệ mẫu chuyển động <= mức này: cctv
 DASH_MIN = 0.8      # tỉ lệ mẫu chuyển động >= mức này: dashcam; ở giữa: khac
 MIN_SAMPLES = 3     # ít mẫu đo hơn mức này: khac
 STEP_S = 0.2        # khoảng cách giữa 2 khung được so sánh
+apply("camera_type", globals())
 
 
 def camera_motion(prev_frame, cur_frame):

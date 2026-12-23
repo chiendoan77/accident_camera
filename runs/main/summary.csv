@@ -1,2 +1,2 @@
-video,accident_windows,confirmed,times_s,error
-v4.mp4,,,,run() takes 2 positional arguments but 3 were given
+video,folder,accident_windows,confirmed,conclusion,times_s,error
+v3.mp4,v3,3,False,CHƯA ĐỦ ĐIỀU KIỆN KẾT LUẬN TAI NẠN,,

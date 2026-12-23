@@ -16,6 +16,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from thuattoan.config import apply
+
 BEFORE_S, AFTER_S = 5.0, 3.0
 MOVE_KMH = 15.0      # trước đó phải chạy ít nhất chừng này
 STOP_KMH = 3.0       # sau đó còn tối đa chừng này
@@ -24,7 +26,11 @@ HOLD_S = 0.8         # phải đứng yên tiếp ít nhất chừng này
 CONF = 0.15
 IMGSZ = 960          # phóng to khung để bắt được xe nhỏ trong video độ phân giải thấp
 # lớp COCO -> kích thước thật ước lượng (m) ứng với sqrt(rộng * cao) của box
+WEIGHTS = "yolov8s.pt"
+LINK_GAP_S = 0.5     # ID mất rồi ID mới hiện ra trong khoảng này thì có thể là cùng một xe
+LINK_DIST = 1.5      # và tâm lệch không quá chừng này lần kích thước box
 SIZE_M = {0: 0.9, 1: 1.3, 2: 2.5, 3: 1.3, 5: 5.0, 7: 4.0}
+apply("cctv", globals())
 
 
 def to_seconds(t):
@@ -37,7 +43,7 @@ def to_seconds(t):
     return float(t)
 
 
-def load_detector(weights="yolov8s.pt"):
+def load_detector(weights=WEIGHTS):
     from ultralytics import YOLO          # CCTV bắt buộc cần YOLO + ByteTrack
     return YOLO(weights)
 
@@ -84,6 +90,35 @@ def _iou(a, b):
     h = max(0, min(a[3], b[3]) - max(a[1], b[1]))
     union = (a[2]-a[0])*(a[3]-a[1]) + (b[2]-b[0])*(b[3]-b[1]) - w*h
     return w * h / union if union > 0 else 0.0
+
+
+def link_tracks(tracks, fps):
+    """Nối các ID bị đứt (xe đổ, bị che) thành một; khung bị hụt được nội suy."""
+    linked = {tid: dict(tr) for tid, tr in tracks.items()}
+    for tid in sorted(linked, key=lambda i: min(linked[i])):
+        while tid in linked:
+            end = max(linked[tid])
+            box, cls = linked[tid][end]
+            if cls == 0:                                   # chỉ nối xe, không nối người đi bộ
+                break
+            best = None
+            for other, tr in linked.items():
+                start = min(tr)
+                b, c = tr[start]
+                if other == tid or c == 0 or not 0 < start - end <= LINK_GAP_S * fps:
+                    continue
+                dist = np.hypot((b[0]+b[2] - box[0]-box[2]) / 2, (b[1]+b[3] - box[1]-box[3]) / 2)
+                dist /= max(1.0, np.sqrt((box[2]-box[0]) * (box[3]-box[1])))
+                if dist <= LINK_DIST and (best is None or dist < best[0]):
+                    best = (dist, other, start, b)
+            if best is None:
+                break
+            _, other, start, b = best
+            for f in range(end + 1, start):
+                k = (f - end) / (start - end)
+                linked[tid][f] = ([x + (y - x) * k for x, y in zip(box, b)], cls)
+            linked[tid].update(linked.pop(other))
+    return linked
 
 
 def find_sudden_stops(tracks, fps, size):
@@ -157,6 +192,7 @@ def analyze(video_path, accident_time, detector=None, debug_path=None, scene=Non
         first, last = max(first, scene[0]), min(last, scene[1])
         start_s, end_s = first / fps, last / fps
     tracks, size = _track(video_path, first, last, detector or load_detector())
+    tracks = link_tracks(tracks, fps)
     events = find_sudden_stops(tracks, fps, size)
     if debug_path:
         save_debug(debug_path, video_path, first, last, fps, size, tracks, events)
@@ -174,7 +210,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("video")
     ap.add_argument("time", help='mốc accident, ví dụ "00:53"')
-    ap.add_argument("--weights", default="yolov8s.pt")
+    ap.add_argument("--weights", default=WEIGHTS)
     ap.add_argument("--debug", help="xuất video box + ID + km/h")
     a = ap.parse_args()
     res = analyze(a.video, a.time, load_detector(a.weights), a.debug)

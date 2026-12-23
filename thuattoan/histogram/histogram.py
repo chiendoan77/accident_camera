@@ -9,10 +9,15 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from thuattoan.config import apply
+
 FRAME_SIZE = (448, 336)  # (rộng, cao): mọi khung được đưa về cỡ này
 GRID = 3
 BINS = [16, 16]        # số bin cho H, S
 THRESHOLD = 0.4        # ngưỡng cố định khi chỉ so 2 khung
+CUT_K, CUT_FLOOR = 6.0, 0.28
+CUT_WINDOW_S, MIN_SCENE_S = 2.0, 1.0
+apply("histogram", globals())
 
 
 # ---------- Hàm lõi ----------
@@ -60,7 +65,7 @@ def video_scores(video_path, first=0, last=None):
     return np.array(scores), fps
 
 
-def detect_cuts(scores, fps, k=6.0, floor=0.28, window_s=2.0, min_scene_s=1.0):
+def detect_cuts(scores, fps, k=CUT_K, floor=CUT_FLOOR, window_s=CUT_WINDOW_S, min_scene_s=MIN_SCENE_S):
     """Ngưỡng thích nghi (cần cả chuỗi điểm số). Trả về (cuts, thresholds)."""
     W, M = int(window_s * fps), max(1, int(min_scene_s * fps))
     thr = np.full(len(scores), floor)

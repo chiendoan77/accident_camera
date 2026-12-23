@@ -17,6 +17,8 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload, MediaIoBaseDownload
 
+from thuattoan.config import apply
+
 ROOT = Path(__file__).resolve().parents[2]
 # token riêng: token.json của script phân tích chỉ có quyền đọc, không upload được
 TOKEN_FILE = ROOT / "token_upload.json"
@@ -26,6 +28,7 @@ SOURCE_FOLDER_ID = "1b_-BsRsl6OQS1t9r2VlO1i71jzK3f4rQ"   # thư mục chứa vid
 FOLDER_NAME = "accident"
 PARENT_ID = None        # None = My Drive; hoặc dán ID thư mục cha muốn chứa "accident"
 FOLDER_MIME = "application/vnd.google-apps.folder"
+apply("drive", globals())
 
 
 def get_drive_service():
@@ -140,4 +143,4 @@ if __name__ == "__main__":
 
     if len(sys.argv) < 2:
         raise SystemExit("Cách dùng: python -m thuattoan.google_drive.drive_upload video1.mp4 [...]")
-        upload_accidents(sys.argv[1:])
+    upload_accidents(sys.argv[1:])

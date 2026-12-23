@@ -1,0 +1,66 @@
+# Cấu hình chung. Sửa file này, không cần sửa code.
+# Tham số dòng lệnh (--model, --out, --upload, --no-video) được ưu tiên hơn.
+# File phải nằm ở thư mục gốc dự án, cạnh main.py.
+
+main:
+  input: video_inputt        # thư mục video (hoặc một file)
+  model: best.pt             # class 0 = accident, 1 = no accident
+  output: runs/main          # mỗi video một thư mục con
+  save_video: true
+  upload: false              # true: upload video có tai nạn lên Drive
+
+win_loss:
+  window_s: 3                # độ dài cửa sổ bỏ phiếu (giây)
+  frames_per_s: 4
+  win_ratio: 0.6            # tỉ lệ phiếu để thắng
+  min_gap: 0.1              # chênh độ tin cậy tối thiểu
+  min_frames: 6
+
+alarm:
+  freeze_s: 30.0             # khoá sau khi báo động
+  same_iou: 0.3
+  still_corr: 0.7
+  clip_before_s: 5.0         # clip lấy thêm trước cửa sổ bước 1
+  clip_after_s: 3.0          # và sau cửa sổ (dài cửa sổ: win_loss.window_s)
+
+camera_type:                 # phân loại cctv / dashcam
+  move_px: 1.0
+  cctv_max: 0.35
+  dash_min: 0.8
+  min_samples: 3
+  step_s: 0.2
+
+cctv:
+  weights: yolov8s.pt
+  before_s: 2.0
+  after_s: 3.0
+  move_kmh: 15.0
+  stop_kmh: 3.0
+  drop_s: 1.0
+  hold_s: 0.8
+  conf: 0.15
+  imgsz: 960
+
+dashcam:
+  weights: yolov8n.pt
+  lookback_s: 2.0
+  merge_s: 1.0
+  cut_diff: 0.4
+  spike_k: 6.0
+  shake_px: 6.0
+  res_px: 3.0
+  flow_min: 0.12
+  box_growth: 1.06
+  box_min_area: 0.02
+
+histogram:                   # phát hiện chuyển cảnh
+  threshold: 0.4
+  cut_k: 6.0
+  cut_floor: 0.28
+  cut_window_s: 2.0
+  min_scene_s: 1.0
+
+drive:
+  source_folder_id: "1b_-BsRsl6OQS1t9r2VlO1i71jzK3f4rQ"
+  folder_name: accident      # thư mục nhận video tai nạn
+  parent_id: null            # null = My Drive

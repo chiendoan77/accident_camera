@@ -20,3 +20,9 @@ __pycache__/
 # Large image / dataset files (optional)
 *.zip
 *.rar
+
+# Bí mật và kết quả chạy
+client_secret*.json
+token_upload.json
+_tmp_video/
+runs/

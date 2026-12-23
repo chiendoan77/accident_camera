@@ -16,6 +16,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from thuattoan.config import apply
 from thuattoan.histogram.histogram import histogram_diff
 
 LOOKBACK_S = 5.0     # xét bao nhiêu giây trước mốc accident (đặt 3.0 nếu muốn 00:53 -> 00:50)
@@ -30,6 +31,8 @@ FLOW_MIN = 0.12      # ít nhất 12% pixel bất thường
 BOX_GROWTH = 1.06    # cạnh box lớn thêm 6% mỗi 1/15 giây
 BOX_MIN_AREA = 0.02  # bỏ box nhỏ hơn 2% khung hình
 VEHICLES = (0, 1, 2, 3, 5, 7)   # lớp COCO: người, xe đạp, ô tô, xe máy, xe buýt, xe tải
+WEIGHTS = "yolov8n.pt"
+apply("dashcam", globals())
 
 
 def to_seconds(t):
@@ -42,7 +45,7 @@ def to_seconds(t):
     return float(t)
 
 
-def load_detector(weights="yolov8n.pt"):
+def load_detector(weights=WEIGHTS):
     """YOLO để lấy box người/xe; None nếu chưa cài ultralytics."""
     try:
         from ultralytics import YOLO
@@ -181,7 +184,7 @@ if __name__ == "__main__":
     ap.add_argument("video")
     ap.add_argument("time", help='mốc accident, ví dụ "00:53"')
     ap.add_argument("--lookback", type=float, default=LOOKBACK_S)
-    ap.add_argument("--weights", default="yolov8n.pt")
+    ap.add_argument("--weights", default=WEIGHTS)
     ap.add_argument("--debug", help="xuất video box + optical flow để kiểm tra")
     a = ap.parse_args()
     res = analyze(a.video, a.time, load_detector(a.weights), a.lookback, a.debug)

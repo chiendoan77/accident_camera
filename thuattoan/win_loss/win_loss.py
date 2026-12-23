@@ -15,6 +15,7 @@ from pathlib import Path
 import cv2
 
 from thuattoan.cctvORdash.cctvORdash import HANDLERS, classify_segment
+from thuattoan.config import apply
 from thuattoan.histogram.histogram import detect_cuts, video_scores
 
 WINDOW_S = 3
@@ -23,6 +24,7 @@ WIN_RATIO = 0.70
 MIN_GAP = 0.10       # 1 khung: hai độ tin cậy chênh dưới mức này thì không tính bên nào thắng
 MIN_FRAMES = 6       # đoạn cuối video quá ngắn (ít khung hơn) -> unknow
 ACCIDENT, NO_ACCIDENT = 0, 1
+apply("win_loss", globals())
 
 
 def check_classes(names):
@@ -103,14 +105,21 @@ def find_scene(video_path, start, end, fps):
     return max(zip(bounds, bounds[1:]), key=lambda s: min(s[1], end) - max(s[0], start))
 
 
-def run(video_path, model):
+def run(video_path, model, alarm=None):
+    """Trả về danh sách dòng kết quả; alarm (nếu có) nhận các tai nạn đã xác nhận."""
     rows = []
     for start, end, fps, frames in iter_windows(video_path):
-        label, votes = judge_frames(model, frames)
-        camera, confirmed, position = "", "", ""
+        scores = [frame_scores(model, f) for f in frames]
+        votes = [frame_vote(*s) for s in scores]
+        label = decide(votes)
+        step = (WINDOW_S * fps) / (WINDOW_S * FRAMES_PER_S)          # khoảng cách giữa 2 khung mẫu
+        series = [((start + int((i + 0.5) * step)) / fps, *s) for i, s in enumerate(scores)]
+        camera, confirmed, position, state = "", "", "", ""
         print(f"{start / fps:6.2f}-{end / fps:6.2f}s  accident {votes.count('accident')}/{len(votes)}"
               f"  no_accident {votes.count('no_accident')}/{len(votes)}  -> {label}")
-        if label == "accident":                  # chỉ kích hoạt khi accident thắng
+        if label == "accident" and alarm and alarm.frozen(end / fps):
+            state = "frozen"                     # đang khoá sau báo động: không xét lại
+        elif label == "accident":                # chỉ kích hoạt khi accident thắng
             scene = find_scene(video_path, start, end, fps)
             first, last = max(start, scene[0]), min(end, scene[1])
             camera, _ = classify_segment(video_path, first, last, fps)
@@ -119,9 +128,15 @@ def run(video_path, model):
                 confirmed, position = out["accident"], out["position"] or ""
             else:
                 confirmed = "" if out is None else out
+            if alarm and confirmed is True:
+                t, box = last / fps, None
+                if isinstance(out, dict) and out["events"]:      # cctv: mốc và box va chạm
+                    t, box = out["events"][0]["time"], out["events"][0]["box"]
+                state = alarm.report(t, box, window=(start / fps, end / fps))
         rows.append({"start_s": round(start / fps, 2), "end_s": round(end / fps, 2),
                      "frames": len(votes), "accident": votes.count("accident"),
-                     "no_accident": votes.count("no_accident"), "result": label, "camera": camera, "confirmed": confirmed, "position": position})
+                     "no_accident": votes.count("no_accident"), "result": label, "camera": camera, "confirmed": confirmed, "position": position,
+                     "alarm": state, "series": series})
     return rows
 
 
@@ -130,7 +145,8 @@ def save_csv(path, rows):
         return
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=rows[0].keys())
+        fields = [k for k in rows[0] if k != "series"]     # series chỉ dùng để vẽ biểu đồ
+        w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
 

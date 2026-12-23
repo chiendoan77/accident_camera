@@ -11,12 +11,14 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+from thuattoan.config import apply
 from thuattoan.report.report import to_h264
 
 FREEZE_S = 30.0      # sau khi báo động, không xét báo mới trong khoảng này
 SAME_IOU = 0.3       # box mới đè lên box cũ từ mức này là cùng một chỗ
 STILL_CORR = 0.7     # vùng ảnh trong box cũ còn giống từ mức này là vật chưa di chuyển
-CLIP_BEFORE_S, CLIP_AFTER_S = 5.0, 5.0
+CLIP_BEFORE_S, CLIP_AFTER_S = 5.0, 3.0   # trước / sau cửa sổ bước 1
+apply("alarm", globals())
 
 
 def _iou(a, b):
@@ -65,20 +67,21 @@ class Alarm:
                 return True
         return False
 
-    def report(self, t, box=None, series=None):
+    def report(self, t, box=None, series=None, window=None):
+        # window = (đầu, cuối) cửa sổ bước 1, dùng để cắt clip
         """Trả về "new" | "frozen" | "duplicate"; "new" thì lưu ảnh, clip, biểu đồ."""
         if self.frozen(t):
             return "frozen"
         frame = _frame_at(self.video, t)
         if self.is_duplicate(t, box, frame):
             return "duplicate"
-        record = {"time": t, "box": box, "clip": None,
+        record = {"time": t, "window": window or (t, t), "box": box, "clip": None,
                   "crop": _crop(frame, box) if box is not None and frame is not None else None}
         self.records.append(record)
-        record["clip"] = self._save_evidence(t, box, frame, series)
+        record["clip"] = self._save_evidence(t, box, frame, series, record["window"])
         return "new"
 
-    def _save_evidence(self, t, box, frame, series):
+    def _save_evidence(self, t, box, frame, series, window):
         self.out_dir.mkdir(parents=True, exist_ok=True)
         base = self.out_dir / f"{self.video.stem}_{t:.1f}s"
         label = f"{self.video.name} | ACCIDENT {t:.1f}s"
@@ -98,12 +101,12 @@ class Alarm:
         cap = cv2.VideoCapture(str(self.video))
         fps = cap.get(cv2.CAP_PROP_FPS) or 25
         size = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
-        first = max(0, int(round((t - CLIP_BEFORE_S) * fps)))
+        first = max(0, int(round((window[0] - CLIP_BEFORE_S) * fps)))
         cap.set(cv2.CAP_PROP_POS_FRAMES, first)
         clip = Path(f"{base}.mp4")
         tmp = Path(f"{base}_tmp.mp4")
         out = cv2.VideoWriter(str(tmp), cv2.VideoWriter_fourcc(*"mp4v"), fps, size)
-        for i in range(first, int(round((t + CLIP_AFTER_S) * fps))):
+        for i in range(first, int(round((window[1] + CLIP_AFTER_S) * fps))):
             ok, img = cap.read()
             if not ok:
                 break
