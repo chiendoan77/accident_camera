@@ -3,6 +3,7 @@
     python main.py                              # mọi video trong video_inputt
     python main.py video_inputt/v1.mp4          # một hoặc nhiều video
     python main.py --model best.pt --out runs/main
+    python main.py --upload                     # đẩy video có tai nạn lên Google Drive
 """
 import argparse
 import csv
@@ -55,6 +56,7 @@ def main():
     ap.add_argument("videos", nargs="*", default=[ROOT / "video_inputt"])
     ap.add_argument("--model", default=str(ROOT / "best.pt"), help="model accident / no accident")
     ap.add_argument("--out", default=ROOT / "runs" / "main")
+    ap.add_argument("--upload", action="store_true", help="upload video có tai nạn lên Drive")
     a = ap.parse_args()
 
     videos = find_videos(a.videos)
@@ -76,6 +78,12 @@ def main():
             f"chưa xác nhận ({s['accident_windows']} cửa sổ accident)")
         print(f"{s['video']}: {status}")
     print(f"CSV lưu tại: {a.out}")
+
+    if a.upload:
+        from thuattoan.google_drive.drive_upload import upload_accidents
+
+        confirmed = {s["video"] for s in summary if s["confirmed"] is True}
+        upload_accidents([v for v in videos if v.name in confirmed])
 
 
 if __name__ == "__main__":
