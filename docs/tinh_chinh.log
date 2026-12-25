@@ -1,0 +1,184 @@
+NHẬT KÝ TINH CHỈNH • 25/12/2026
+Tổng hợp từ các lượt thử trên A, B, C, D, E, G và H. Các mốc dưới đây tính bằng giây.
+Không có nhãn chuẩn. WIN là cửa sổ nghi vấn. Chưa huấn luyện lại trọng số của best.pt.
+
+01  Cửa sổ và bỏ phiếu
+    Cấu hình dự án cũ dùng cửa sổ 3 s, bước 1 s, 3 mẫu/s, win_ratio 0.40.
+    Lượt đầu của pipeline mới dùng window_s 2, step_s 0.25, frames_per_s 4,
+    min_gap 0.10 và threshold 0.60. Chỉ xét cửa sổ nằm trong cảnh hợp lệ.
+    A không đạt. Các mốc cao nhất của B, C, D, E, G, H lần lượt là
+    6.74, 25.26, 129.46, 91.93, 211.23 và 16.25.
+    C và D chọn cảnh sau va chạm. E chọn cảnh xe hỏng đứng yên.
+    Ở G chưa thấy va chạm rõ tại mốc đã chọn.
+
+02  Chuyển động và điểm WIN
+    Giữ điều kiện có phiếu tai nạn. Kết hợp tỷ lệ phiếu, chuyển động cục bộ
+    và thay đổi toàn ảnh với trọng số lần lượt 0.20, 0.62 và 0.18.
+    threshold 0.60 → 0.62. Chuẩn hóa theo từng cảnh thay vì toàn bộ video.
+    local_percentile 90, local_scale 1.85, local_floor 46, global_scale 30.
+    Hạ điểm với cảnh ngắn hơn 4 s và tín hiệu bỏ phiếu yếu.
+    Trước khi điều chỉnh vị trí đỉnh, C về 14.75, D về 7.64, G chuyển sang LOSS.
+    Sau đó đặt edge_penalty 0.90 để ưu tiên đỉnh chuyển động gần giữa cửa sổ
+    khi biên cảnh cho phép. B từ 6.74 về 7.24, H từ 16.25 về 16.75.
+
+03  Người dẫn và chuyển cảnh
+    Dùng YuNet. presenter_face_area_ratio 0.08 trong mẫu → 0.009 khi chạy,
+    presenter_confidence 0.76, presenter_step_s 0.25, presenter_gap_s 0.50,
+    presenter_pad_s 0.25. Với presenter_min_seconds 2, E còn lọt phỏng vấn ngắn.
+    Giảm xuống 1.25, E loại thêm đoạn 90.16–92.26, tổng cộng 8 đoạn.
+    Sáu video còn lại không bị loại đoạn nào theo tiêu chí khuôn mặt.
+    Giữ scene_diff_threshold 0.40. Thử HS trước, thêm V nếu tỷ lệ WIN dưới 80%.
+
+04  Phân loại camera
+    H có phóng to kỹ thuật số, ban đầu bị xếp vào dash_cam. Tăng thời gian
+    lấy mẫu phân loại lên tối đa 20 s trước sự kiện. Xét ngược vẫn là 4 s.
+    sky_ratio_max_cctv 0.10 → 0.17 → 0.21, move_px 1.20 → 0.65,
+    moving_fraction 0.45 → 0.52 → 0.32. Giữ min_score_gap 0.15.
+    Trọng số CCTV cho nền đứng yên / ít trời từ 0.57 / 0.18 về 0.40 / 0.35.
+    Trọng số dash_cam cho nền chuyển động / trời từ 0.55 / 0.20 về 0.45 / 0.30.
+    C từ unknown về dash_cam, H được nhận là cctv mà không ép loại.
+
+05  Theo dõi
+    Optical Flow tăng min_outliers từ 3 lên 4, thêm peak_mad 1.60 để lọc
+    theo trung vị và độ lệch tuyệt đối trung vị. D từ 120 xuống 27 frame
+    được đánh dấu trong 120 frame đo. H dùng yolov8s.pt và ByteTrack, có 2 ID.
+    Tốc độ tính bằng px/s và có thể dao động khi hình ảnh phóng to.
+
+06  Đối chiếu cuối trên dữ liệu đã đo
+    Thử 9 tổ hợp min_gap ∈ {0.08, 0.10, 0.12} và local_scale ∈ {1.7575, 1.85, 1.9425}.
+    Nhãn và mốc WIN giữ nguyên trên tập này. Tỷ lệ có WIN là 6/7 (85.7%),
+    chưa đủ dữ liệu để ước lượng độ chính xác. Không cần thêm V trong lượt chính.
+
+    Video   Camera       t (s)    Điểm cao nhất   Nhãn
+    A       dash_cam    18.754       0.6394       WIN
+    B       dash_cam     7.241       0.7206       WIN
+    C       dash_cam    14.248       0.8656       WIN
+    D       dash_cam     7.641       0.8750       WIN
+    E       dash_cam    88.088       0.7690       WIN
+    G       chưa xét         —       0.4913       LOSS
+    H       cctv        16.750       0.9498       WIN
+
+    A chỉ có 12.5% phiếu tai nạn, cần đối chiếu. A thiếu 0.75 s cuối nguồn,
+    E cắt bớt 2.94 s sau sự kiện để tránh phỏng vấn.
+
+07  Chuyển thư mục
+    Đặt main.py, config.yaml, docs và out_put cạnh thuat_toan. Giữ nguyên
+    thuat_toan/video_input và các ngưỡng đã chọn. Mọi đường dẫn tương đối
+    được tính từ thư mục chứa main.py.
+
+CẤU HÌNH SAU KHI CHUYỂN
+paths:
+  python: .venv/Scripts/python.exe
+  input: thuat_toan/video_input
+  output: out_put
+  tuning_log: docs/tinh_chinh.log
+  extensions: [.mp4, .avi, .mov, .mkv, .flv, .wmv, .webm, .m4v, .ts]
+  temporary: scaled.mp4
+files:
+  clip: tong_hop_9s.mp4
+  event: winloss_2s.mp4
+  scores: bieu_do_winloss.png
+  flow: bieu_do_flow.png
+  tracks: bieu_do_bytetrack.png
+  csv: du_lieu.csv
+  summary: ket_luan.txt
+upscale:
+  height: 720
+  sharpen_amount: 0.8
+  kernel: 5
+  preset: ultrafast
+  crf: 18
+  clip_preset: veryfast
+  clip_crf: 18
+frame:
+  threads: 2
+  size: [384, 216]
+  channels_first: [H, S]
+  channels_fallback: [H, S, V]
+  bins: [30, 32, 16]
+  min_success_ratio: 0.80
+  scene_diff_threshold: 0.40
+  presenter_model: thuat_toan/yunet.onnx
+  presenter_face_area_ratio: 0.009
+  presenter_min_seconds: 1.25
+  presenter_confidence: 0.76
+  presenter_step_s: 0.25
+  presenter_gap_s: 0.5
+  presenter_pad_s: 0.25
+winloss:
+  model: best.pt
+  window_s: 2
+  step_s: 0.25
+  frames_per_s: 4
+  threshold: 0.62
+  motion_size: [192, 108]
+  motion_grid: [12, 6]
+  local_percentile: 90
+  local_scale: 1.85
+  local_floor: 46
+  global_scale: 30
+  weights: {vote: 0.2, local: 0.62, global: 0.18}
+  edge_penalty: 0.9
+  weak_vote_max: 0.25
+  strong_margin: 0.75
+  weak_factor: 0.7
+  short_scene_s: 4
+  short_factor: 0.6
+  min_gap: 0.10
+  confidence: 0.25
+  imgsz: 640
+  batch: 8
+camera:
+  force_type: auto
+  step_s: 0.2
+  context_s: 20
+  min_samples: 3
+  min_score_gap: 0.15
+  sky_ratio_max_cctv: 0.21
+  sky_region: 0.36
+  sky_blue_min: [88, 35, 105]
+  sky_blue_max: [135, 255, 255]
+  cloud_sat: 55
+  cloud_value: 170
+  road_sat: 65
+  road_value: [40, 210]
+  road_region: [0.5, 0.8, 0.25, 0.75]
+  road_min_ratio: 0.25
+  hood_region_ratio: 0.20
+  hood_max_diff: 7
+  moving_fraction: 0.32
+  move_px: 0.65
+  horizontal_ratio: 1.5
+  weights_cctv: {still: 0.40, no_sky: 0.35, road: 0.10, horizontal: 0.15}
+  weights_dash: {moving: 0.45, sky: 0.30, hood: 0.15, road: 0.10}
+lookback_s: 4
+after_s: 3
+flow:
+  cell_px: 48
+  corners: 450
+  quality: 0.01
+  min_distance: 6
+  min_points: 8
+  ransac_px: 1.5
+  residual_px: 1.8
+  percentile: 95
+  min_outliers: 4
+  peak_mad: 1.6
+tracker:
+  detector_model: yolov8s.pt
+  config: bytetrack.yaml
+  classes: [1, 2, 3, 5, 7]
+  imgsz: 960
+  batch: 4
+  track_high_thresh: 0.25
+  track_low_thresh: 0.10
+  new_track_thresh: 0.25
+  track_buffer: 30
+  match_thresh: 0.8
+  fuse_score: true
+  speed_smoothing_s: 0.2
+report:
+  max_tracks: 8
+  dpi: 125
+
+CÁC LƯỢT CHẠY TIẾP THEO

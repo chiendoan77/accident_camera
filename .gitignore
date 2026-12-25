@@ -1,4 +1,3 @@
-/client_secret_945038624-tsbia2prlsnbk63q7qftlql3o2fc19f5.apps.googleusercontent.com.json
 /token.json
 __pycache__/
 /best.pt
@@ -26,3 +25,13 @@ client_secret*.json
 token_upload.json
 _tmp_video/
 runs/
+
+# Video đầu vào, kết quả và tệp tạm cục bộ
+video_input/
+out_put/
+*.m4v
+*.ts
+*.tmp
+*.py[cod]
+/.venv/
+/backup_truoc_khi_chuyen/
