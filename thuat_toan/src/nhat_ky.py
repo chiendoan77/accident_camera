@@ -14,6 +14,7 @@ def record(cfg, results, first_ratio):
             "t_s": round(r.best.start / r.fps, 3) if r.best else None,
             "max_score": round(peak, 6) if peak is not None else None,
             "camera": r.camera,
+            "passes": r.passes,
             "warnings": r.notes,
             "error": r.error or None,
         }

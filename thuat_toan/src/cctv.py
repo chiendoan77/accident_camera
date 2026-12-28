@@ -7,7 +7,7 @@ import yaml
 from ultralytics.trackers.byte_tracker import BYTETracker
 from ultralytics.utils.checks import check_yaml
 
-from .b2_winloss import model
+from .winloss import model
 
 
 def analyze(frames, fps, cfg):

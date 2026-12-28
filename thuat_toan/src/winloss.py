@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
-from .b1_upscale import capture
+from .upscale import capture
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,7 @@ class Window:
     vote: float
     margin: float
     label: str
+    reason: str = "Phiếu mô hình và chuyển động"
 
 
 @lru_cache(maxsize=None)
@@ -40,14 +41,13 @@ def predict(frames, cfg):
         yield float(acc - normal)
 
 
-def sample(path, indices, cfg, cache):
-    needed = sorted(indices - cache.keys())
+def read_samples(path, needed, batch_size):
     if not needed:
         return
     with capture(path) as cap:
         cursor = 0
-        for j in range(0, len(needed), cfg["batch"]):
-            batch = needed[j:j + cfg["batch"]]
+        for j in range(0, len(needed), batch_size):
+            batch = needed[j:j + batch_size]
             frames = []
             for i in batch:
                 while cursor < i:
@@ -58,7 +58,12 @@ def sample(path, indices, cfg, cache):
                     raise ValueError(f"Thiếu frame {i}")
                 frames.append(frame)
                 cursor += 1
-            cache.update(zip(batch, predict(frames, cfg), strict=True))
+            yield batch, frames
+
+
+def sample(path, indices, cfg, cache):
+    for batch, frames in read_samples(path, sorted(indices - cache.keys()), cfg["batch"]):
+        cache.update(zip(batch, predict(frames, cfg), strict=True))
 
 
 def motion_signal(path, cfg):
@@ -93,17 +98,44 @@ def score_window(margins, signal, scale, length, offset, cfg):
     return float(score), vote
 
 
-def evaluate(path, fps, scenes, cfg, cache, signal):
+def stop_score(signal, start, width, span, fps, c):
+    end = start + width
+    n = round(fps * c["context_s"])
+    if n <= 0 or start-n < span[0] or end+n > span[1] or width < 2:
+        return 0.
+    before = np.median(signal[start-n:start, 0])
+    after = np.median(signal[end:end+n, 0])
+    if before < c["min_before"] or after > c["max_after"] or before < c["min_drop_ratio"] * after:
+        return 0.
+    motion = signal[start+1:end]
+    peak = motion[:, 0].argmax()
+    if motion[peak, 0] < c["min_peak"] or motion[:, 1].max() < c["min_local"]:
+        return 0.
+    offset = (peak + 1 - width / 2) / (width / 2)
+    return float((1 - after/before) * (1 - c["edge_penalty"] * offset**2))
+
+
+def motion_scales(scenes, signal, cfg):
+    scales = np.full(len(signal), cfg["local_floor"], dtype=float)
+    for a, b in scenes.valid:
+        if b - a > 1:
+            local = np.percentile(signal[a+1:b, 1], cfg["local_percentile"])
+            scales[a:b] = max(cfg["local_floor"], local * cfg["local_scale"])
+    return scales
+
+
+def evaluate(path, fps, scenes, cfg, cache, signal, scale_floor=None):
     width = max(1, round(cfg["window_s"] * fps))
     step = max(1., cfg["step_s"] * fps)
     period = max(1., fps / cfg["frames_per_s"])
     schedule = []
+    scales = motion_scales(scenes, signal, cfg)
     for a, b in scenes.valid:
         if b - a < width:
             continue
-        scale = cfg["local_floor"]
-        if b - a > 1:
-            scale = max(scale, np.percentile(signal[a+1:b, 1], cfg["local_percentile"]) * cfg["local_scale"])
+        scale = scales[a]
+        if scale_floor is not None:
+            scale = max(scale, scale_floor[a:b].max())
         picks = np.arange(a + period / 2, b, period).astype(int)
         starts = np.arange(a, b - width + 1, step).round().astype(int)
         for start in np.unique(np.append(starts[starts <= b - width], b - width)):
@@ -113,14 +145,18 @@ def evaluate(path, fps, scenes, cfg, cache, signal):
             peak = start + 1 + int(motion.argmax()) if motion.size else start
             ideal = min(b - width, max(a, peak - width / 2))
             offset = (start - ideal) / (width / 2)
-            schedule.append((int(start), ids, (b - a) / fps, scale, offset))
+            schedule.append((int(start), ids, (a, b), scale, offset))
     sample(path, {i for _, ids, _, _, _ in schedule for i in ids}, cfg, cache)
     windows = []
-    for start, ids, seconds, scale, offset in schedule:
+    for start, ids, span, scale, offset in schedule:
         margins = [cache[i] for i in ids]
+        seconds = (span[1] - span[0]) / fps
         score, vote = score_window(margins, signal[start+1:start+width], scale, seconds, offset, cfg)
+        stop = stop_score(signal, start, width, span, fps, cfg["stop"]) if vote else 0.
+        reason = "Chuyển động giảm đột ngột sau đỉnh" if stop > score else "Phiếu mô hình và chuyển động"
+        score = max(score, stop)
         label = "WIN" if score >= cfg["threshold"] else "LOSS"
-        windows.append(Window(start, start + width, score, vote, float(np.mean(margins)), label))
+        windows.append(Window(start, start + width, score, vote, float(np.mean(margins)), label, reason))
     best = max((w for w in windows if w.label == "WIN"),
                key=lambda w: (w.score, w.margin), default=None)
     return windows, best

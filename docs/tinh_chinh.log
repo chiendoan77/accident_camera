@@ -181,4 +181,1418 @@ report:
   max_tracks: 8
   dpi: 125
 
+08  Đối chiếu 18 video giao thông và video ngoài phạm vi • 26/12/2026
+    So với lượt 25/12 lúc 19h50. Đối chiếu các khung hình mẫu bằng mắt, chưa có nhãn chuẩn.
+    Lượt cũ HS có 12/18 WIN. Chạy lại toàn bộ với HSV còn 11/18, làm mất 2 và
+    đưa G lên WIN ở giây 55 dù đoạn này chỉ thấy xe lưu thông. 8 là cảnh trong cửa hàng.
+    Ở 2, HSV thêm ranh giới khoảng 0,23 s làm đổi các mẫu lấy phiếu, điểm 0,6873
+    giảm còn 0,4606. Ở G, tách cảnh làm thay đổi mức chuẩn hóa chuyển động.
+    Từ nay nếu dưới 80% chỉ thử HSV trên LOSS. Giữ sàn chuẩn hóa của cảnh HS
+    để việc chia nhỏ cảnh không tự làm tăng điểm. Không hạ ngưỡng WIN 0,62.
+
+    Trên 3, 7, 10, mọi cửa sổ HS đều thiếu phiếu dương nên điểm gốc bằng 0.
+    Dùng thêm YOLO ở 5 mẫu/s để đo tiếp cận xe hai bánh với xe tải hoặc xe buýt.
+    Nếu tỷ lệ phiếu trung bình từ 0,75 nhưng điểm thấp, xét người và xe trong
+    các cửa sổ nhiều phiếu. Ghép theo cùng lớp, tâm gần nhất, tốc độ và kích thước.
+    Lần thử ghép mọi cặp đã báo nhầm 9 do đổi người. Sau khi kiểm tra ghép cặp,
+    9 còn 0,4814. Với nền ít đổi, yêu cầu có phương tiện ở ít nhất 2 mẫu gần WIN.
+    8 bị loại 5 cửa sổ, điểm HS từ 0,8675 về 0,6140.
+
+    Ưu tiên giảm chuyển động sau đỉnh ở 1. Kiểm tra thêm cặp xe sát đầu video
+    và đỉnh trước chuỗi phiếu dương khi máy lia cuối video để căn lại 4, 5.
+    Giảm ảnh hưởng rung đồng đều khi quay màn hình và kiểm tra hướng chuyển
+    động trong cảnh tối. Không ép loại camera. Trọng số mô hình không đổi.
+
+    Kết quả cuối từ lượt 18 video lúc 14h35 và lượt chạy lại 1, 4, 5, 11 lúc 14h36.
+    Mốc là đầu cửa sổ 2 giây, tính bằng giây. Dấu – là LOSS.
+    Video    t cũ     t mới     Điểm     Đối chiếu hình ảnh và điểm chưa chắc
+    1       26,700    7,500    0,9344    Xe máy đổ trước xe quay, mốc cũ sau sự việc.
+    2          –     15,000    0,6873    Xe tải, trời mưa, cần gạt che hình. Chưa rõ va chạm.
+    3          –     24,748    0,7040    Xe máy sát xe tải lúc phát lại, khoảng 25,8 s.
+    4        0,267    1,733    0,8403    Xe máy gặp ô tô khoảng 3 s, nay nằm trong cửa sổ.
+    5       12,267    7,267    0,8700    Xe máy đổ cạnh xe đầu kéo, màn hình bị rung.
+    6          –      4,733    0,6992    Người và xe máy sát nhau, chưa rõ có va chạm.
+    7          –      6,500    0,7408    Xe máy gặp xe tải ở giao lộ khoảng 7,6 s.
+    8          –        –      0,6140    Trong cửa hàng, ngoài phạm vi giao thông.
+    9          –        –      0,4814    Người khuất sau xe tải, chưa thấy rõ va chạm.
+    10         –      1,267    0,8851    Xe máy và xe buýt gần nhau trên ảnh, có thể khác làn.
+    11       2,733    2,733    0,8410    Xe máy bốc đầu, camera unknown, chưa rõ va chạm.
+    A       18,754   18,754    0,6394    Ít phiếu, cần xác nhận.
+    B        6,740    7,241    0,7206    Giữ kết quả HS.
+    C       14,248   14,248    0,8656    Giữ mốc trước cảnh hậu quả.
+    D        7,641    7,641    0,8750    Giữ mốc trước cảnh hậu quả.
+    E       88,088   88,088    0,7690    Đã loại đoạn có người dẫn, phần sau bị rút ngắn.
+    G       55,000      –      0,4913    Chưa thấy va chạm rõ ở 55 s và 208 s.
+    H       16,850   16,750    0,9498    Giữ kết quả HS.
+
+    Thử 9 tổ hợp max_gap ∈ {0,040 / 0,045 / 0,050} và min_approach ∈ {0,020 / 0,025 / 0,030}
+    trên dữ liệu đã trích. Nhãn và mốc giữ nguyên ở cả 18 video. Chọn 0,045 và 0,025.
+    Thử riêng HSV trên 8, 9, G còn 0,6196 / 0,4814 / 0,4795, đều LOSS.
+    Lượt chính đạt 15/18 WIN nên không cần HSV. Đây là tỷ lệ có đề xuất xem lại.
+    Độ chính xác, tỷ lệ báo nhầm và bỏ sót chưa đo được. Khoảng cách trên ảnh
+    có thể gây báo nhầm khi xe chồng hình. Chưa đánh giá trên tập độc lập.
+    Đã kiểm tra video cắt và biểu đồ của 1 (Optical Flow) và 7 (ByteTrack),
+    xem lại 4 và 5 sau khi căn mốc. Video 3 có FPS biến thiên, mốc tính theo
+    FPS trung bình. Khung 715 ứng với 24,767 s trên nguồn và 24,748 s trong CSV.
+    Kiểm tra 101 tệp của 18 video. Đã đọc các MP4 và PNG, đối chiếu tiêu đề CSV,
+    điểm lớn nhất và thời điểm WIN với log. Thử giả lập một nguồn hỏng và một
+    lần HSV lỗi trong thư mục tạm. Các nguồn còn lại chạy tiếp, WIN lượt đầu
+    không bị ghi đè, trường hợp HSV lỗi giữ kết quả HS kèm cảnh báo.
+
 CÁC LƯỢT CHẠY TIẾP THEO
+
+---
+finished_at: '2026-12-25T19:16:30+07:00'
+first_win_ratio: 0.8571428571428571
+videos:
+  A.mp4:
+    status: WIN
+    channels: &id001
+    - H
+    - S
+    t_s: 18.754
+    max_score: 0.639364
+    camera: dash_cam
+    warnings:
+    - Ít phiếu tai nạn, cần xem lại hình ảnh để xác nhận.
+    - Thiếu 0.75s sau sự kiện do cuối video hoặc đoạn bị loại.
+    error: null
+  B.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 7.241
+    max_score: 0.720624
+    camera: dash_cam
+    warnings: []
+    error: null
+  C.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 14.248
+    max_score: 0.86561
+    camera: dash_cam
+    warnings: []
+    error: null
+  D.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 7.641
+    max_score: 0.875
+    camera: dash_cam
+    warnings: []
+    error: null
+  E.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 88.088
+    max_score: 0.76898
+    camera: dash_cam
+    warnings:
+    - Thiếu 2.94s sau sự kiện do cuối video hoặc đoạn bị loại.
+    error: null
+  G.mp4:
+    status: LOSS
+    channels: *id001
+    t_s: null
+    max_score: 0.491274
+    camera: chưa xét
+    warnings: []
+    error: null
+  H.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 16.75
+    max_score: 0.9498
+    camera: cctv
+    warnings: []
+    error: null
+config:
+  paths:
+    python: .venv/Scripts/python.exe
+    input: thuat_toan/video_input
+    output: out_put
+    tuning_log: docs/tinh_chinh.log
+    extensions:
+    - .mp4
+    - .avi
+    - .mov
+    - .mkv
+    - .flv
+    - .wmv
+    - .webm
+    - .m4v
+    - .ts
+    temporary: scaled.mp4
+  files:
+    clip: tong_hop_9s.mp4
+    event: winloss_2s.mp4
+    scores: bieu_do_winloss.png
+    flow: bieu_do_flow.png
+    tracks: bieu_do_bytetrack.png
+    csv: du_lieu.csv
+    summary: ket_luan.txt
+  upscale:
+    height: 720
+    sharpen_amount: 0.8
+    kernel: 5
+    preset: ultrafast
+    crf: 18
+    clip_preset: veryfast
+    clip_crf: 18
+  frame:
+    threads: 2
+    size:
+    - 384
+    - 216
+    channels_first: *id001
+    channels_fallback:
+    - H
+    - S
+    - V
+    bins:
+    - 30
+    - 32
+    - 16
+    min_success_ratio: 0.8
+    scene_diff_threshold: 0.4
+    presenter_model: thuat_toan/yunet.onnx
+    presenter_face_area_ratio: 0.009
+    presenter_min_seconds: 1.25
+    presenter_confidence: 0.76
+    presenter_step_s: 0.25
+    presenter_gap_s: 0.5
+    presenter_pad_s: 0.25
+  winloss:
+    model: best.pt
+    window_s: 2
+    step_s: 0.25
+    frames_per_s: 4
+    threshold: 0.62
+    motion_size:
+    - 192
+    - 108
+    motion_grid:
+    - 12
+    - 6
+    local_percentile: 90
+    local_scale: 1.85
+    local_floor: 46
+    global_scale: 30
+    weights:
+      vote: 0.2
+      local: 0.62
+      global: 0.18
+    edge_penalty: 0.9
+    weak_vote_max: 0.25
+    strong_margin: 0.75
+    weak_factor: 0.7
+    short_scene_s: 4
+    short_factor: 0.6
+    min_gap: 0.1
+    confidence: 0.25
+    imgsz: 640
+    batch: 8
+  camera:
+    force_type: auto
+    step_s: 0.2
+    context_s: 20
+    min_samples: 3
+    min_score_gap: 0.15
+    sky_ratio_max_cctv: 0.21
+    sky_region: 0.36
+    sky_blue_min:
+    - 88
+    - 35
+    - 105
+    sky_blue_max:
+    - 135
+    - 255
+    - 255
+    cloud_sat: 55
+    cloud_value: 170
+    road_sat: 65
+    road_value:
+    - 40
+    - 210
+    road_region:
+    - 0.5
+    - 0.8
+    - 0.25
+    - 0.75
+    road_min_ratio: 0.25
+    hood_region_ratio: 0.2
+    hood_max_diff: 7
+    moving_fraction: 0.32
+    move_px: 0.65
+    horizontal_ratio: 1.5
+    weights_cctv:
+      still: 0.4
+      no_sky: 0.35
+      road: 0.1
+      horizontal: 0.15
+    weights_dash:
+      moving: 0.45
+      sky: 0.3
+      hood: 0.15
+      road: 0.1
+  lookback_s: 4
+  after_s: 3
+  flow:
+    cell_px: 48
+    corners: 450
+    quality: 0.01
+    min_distance: 6
+    min_points: 8
+    ransac_px: 1.5
+    residual_px: 1.8
+    percentile: 95
+    min_outliers: 4
+    peak_mad: 1.6
+  tracker:
+    detector_model: yolov8s.pt
+    config: bytetrack.yaml
+    classes:
+    - 1
+    - 2
+    - 3
+    - 5
+    - 7
+    imgsz: 960
+    batch: 4
+    track_high_thresh: 0.25
+    track_low_thresh: 0.1
+    new_track_thresh: 0.25
+    track_buffer: 30
+    match_thresh: 0.8
+    fuse_score: true
+    speed_smoothing_s: 0.2
+  report:
+    max_tracks: 8
+    dpi: 125
+
+---
+finished_at: '2026-12-25T19:50:14+07:00'
+first_win_ratio: 0.6666666666666666
+videos:
+  1.mp4:
+    status: WIN
+    channels: &id001
+    - H
+    - S
+    - V
+    t_s: 26.7
+    max_score: 0.840865
+    camera: cctv
+    warnings:
+    - Thiếu 3.00s sau sự kiện do cuối video hoặc đoạn bị loại.
+    - Có đổi cảnh trong khoảng xét ngược, ngắt theo dõi tại ranh giới cảnh.
+    error: null
+  10.mp4:
+    status: LOSS
+    channels: *id001
+    t_s: null
+    max_score: 0.0
+    camera: chưa xét
+    warnings: []
+    error: null
+  11.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 2.733
+    max_score: 0.840963
+    camera: unknown
+    warnings:
+    - Thiếu 1.27s trước sự kiện do đầu video hoặc đoạn bị loại.
+    - unknown – không đủ bằng chứng phân loại, bỏ qua theo dõi.
+    error: null
+  2.mp4:
+    status: LOSS
+    channels: *id001
+    t_s: null
+    max_score: 0.460585
+    camera: chưa xét
+    warnings: []
+    error: null
+  3.mp4:
+    status: LOSS
+    channels: *id001
+    t_s: null
+    max_score: 0.0
+    camera: chưa xét
+    warnings: []
+    error: null
+  4.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 0.267
+    max_score: 0.821372
+    camera: cctv
+    warnings:
+    - Thiếu 3.73s trước sự kiện do đầu video hoặc đoạn bị loại.
+    error: null
+  5.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 12.267
+    max_score: 0.800378
+    camera: dash_cam
+    warnings:
+    - Thiếu 2.70s sau sự kiện do cuối video hoặc đoạn bị loại.
+    error: null
+  6.mp4:
+    status: LOSS
+    channels: *id001
+    t_s: null
+    max_score: 0.577433
+    camera: chưa xét
+    warnings: []
+    error: null
+  7.mp4:
+    status: LOSS
+    channels: *id001
+    t_s: null
+    max_score: 0.0
+    camera: chưa xét
+    warnings: []
+    error: null
+  8.mp4:
+    status: LOSS
+    channels: *id001
+    t_s: null
+    max_score: 0.61961
+    camera: chưa xét
+    warnings: []
+    error: null
+  9.mp4:
+    status: LOSS
+    channels: *id001
+    t_s: null
+    max_score: 0.481356
+    camera: chưa xét
+    warnings: []
+    error: null
+  A.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 18.754
+    max_score: 0.639364
+    camera: dash_cam
+    warnings:
+    - Ít phiếu tai nạn, cần xem lại hình ảnh để xác nhận.
+    - Thiếu 0.75s sau sự kiện do cuối video hoặc đoạn bị loại.
+    error: null
+  B.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 6.74
+    max_score: 0.782941
+    camera: dash_cam
+    warnings: []
+    error: null
+  C.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 14.248
+    max_score: 0.86561
+    camera: dash_cam
+    warnings: []
+    error: null
+  D.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 7.641
+    max_score: 0.875
+    camera: dash_cam
+    warnings: []
+    error: null
+  E.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 88.088
+    max_score: 0.76898
+    camera: dash_cam
+    warnings:
+    - Thiếu 2.94s sau sự kiện do cuối video hoặc đoạn bị loại.
+    error: null
+  G.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 55.0
+    max_score: 0.646673
+    camera: dash_cam
+    warnings: []
+    error: null
+  H.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 16.85
+    max_score: 0.93785
+    camera: cctv
+    warnings: []
+    error: null
+config:
+  paths:
+    python: .venv/Scripts/python.exe
+    input: thuat_toan/video_input
+    output: out_put
+    tuning_log: docs/tinh_chinh.log
+    extensions:
+    - .mp4
+    - .avi
+    - .mov
+    - .mkv
+    - .flv
+    - .wmv
+    - .webm
+    - .m4v
+    - .ts
+    temporary: scaled.mp4
+  files:
+    clip: tong_hop_9s.mp4
+    event: winloss_2s.mp4
+    scores: bieu_do_winloss.png
+    flow: bieu_do_flow.png
+    tracks: bieu_do_bytetrack.png
+    csv: du_lieu.csv
+    summary: ket_luan.txt
+  upscale:
+    height: 720
+    sharpen_amount: 0.8
+    kernel: 5
+    preset: ultrafast
+    crf: 18
+    clip_preset: veryfast
+    clip_crf: 18
+  frame:
+    threads: 2
+    size:
+    - 384
+    - 216
+    channels_first:
+    - H
+    - S
+    channels_fallback: *id001
+    bins:
+    - 30
+    - 32
+    - 16
+    min_success_ratio: 0.8
+    scene_diff_threshold: 0.4
+    presenter_model: thuat_toan/yunet.onnx
+    presenter_face_area_ratio: 0.009
+    presenter_min_seconds: 1.25
+    presenter_confidence: 0.76
+    presenter_step_s: 0.25
+    presenter_gap_s: 0.5
+    presenter_pad_s: 0.25
+  winloss:
+    model: best.pt
+    window_s: 2
+    step_s: 0.25
+    frames_per_s: 4
+    threshold: 0.62
+    motion_size:
+    - 192
+    - 108
+    motion_grid:
+    - 12
+    - 6
+    local_percentile: 90
+    local_scale: 1.85
+    local_floor: 46
+    global_scale: 30
+    weights:
+      vote: 0.2
+      local: 0.62
+      global: 0.18
+    edge_penalty: 0.9
+    weak_vote_max: 0.25
+    strong_margin: 0.75
+    weak_factor: 0.7
+    short_scene_s: 4
+    short_factor: 0.6
+    min_gap: 0.1
+    confidence: 0.25
+    imgsz: 640
+    batch: 8
+  camera:
+    force_type: auto
+    step_s: 0.2
+    context_s: 20
+    min_samples: 3
+    min_score_gap: 0.15
+    sky_ratio_max_cctv: 0.21
+    sky_region: 0.36
+    sky_blue_min:
+    - 88
+    - 35
+    - 105
+    sky_blue_max:
+    - 135
+    - 255
+    - 255
+    cloud_sat: 55
+    cloud_value: 170
+    road_sat: 65
+    road_value:
+    - 40
+    - 210
+    road_region:
+    - 0.5
+    - 0.8
+    - 0.25
+    - 0.75
+    road_min_ratio: 0.25
+    hood_region_ratio: 0.2
+    hood_max_diff: 7
+    moving_fraction: 0.32
+    move_px: 0.65
+    horizontal_ratio: 1.5
+    weights_cctv:
+      still: 0.4
+      no_sky: 0.35
+      road: 0.1
+      horizontal: 0.15
+    weights_dash:
+      moving: 0.45
+      sky: 0.3
+      hood: 0.15
+      road: 0.1
+  lookback_s: 4
+  after_s: 3
+  flow:
+    cell_px: 48
+    corners: 450
+    quality: 0.01
+    min_distance: 6
+    min_points: 8
+    ransac_px: 1.5
+    residual_px: 1.8
+    percentile: 95
+    min_outliers: 4
+    peak_mad: 1.6
+  tracker:
+    detector_model: yolov8s.pt
+    config: bytetrack.yaml
+    classes:
+    - 1
+    - 2
+    - 3
+    - 5
+    - 7
+    imgsz: 960
+    batch: 4
+    track_high_thresh: 0.25
+    track_low_thresh: 0.1
+    new_track_thresh: 0.25
+    track_buffer: 30
+    match_thresh: 0.8
+    fuse_score: true
+    speed_smoothing_s: 0.2
+  report:
+    max_tracks: 8
+    dpi: 125
+
+---
+finished_at: '2026-12-26T14:35:24+07:00'
+first_win_ratio: 0.8333333333333334
+videos:
+  1.mp4:
+    status: WIN
+    channels: &id001
+    - H
+    - S
+    t_s: 7.5
+    max_score: 0.934377
+    camera: dash_cam
+    passes:
+    - channels: HS
+      windows: 108
+      positive_windows: 58
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.934377
+      peak_after_traffic: 0.934377
+      reason: Chuyển động giảm đột ngột sau đỉnh
+    warnings:
+    - Ít phiếu tai nạn, cần xem lại hình ảnh để xác nhận.
+    error: null
+  10.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 1.267
+    max_score: 0.88509
+    camera: cctv
+    passes:
+    - channels: HS
+      windows: 72
+      positive_windows: 0
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.0
+      peak_after_traffic: 0.88509
+      reason: Xe hai bánh và xe lớn tiến sát nhau trên ảnh, cần xác minh
+    warnings:
+    - Ít phiếu tai nạn, cần xem lại hình ảnh để xác nhận.
+    - Thiếu 2.73s trước sự kiện do đầu video hoặc đoạn bị loại.
+    error: null
+  11.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 2.733
+    max_score: 0.840963
+    camera: dash_cam
+    passes:
+    - channels: HS
+      windows: 121
+      positive_windows: 117
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.840963
+      peak_after_traffic: 0.840963
+      reason: Phiếu mô hình và chuyển động
+    warnings:
+    - Thiếu 1.27s trước sự kiện do đầu video hoặc đoạn bị loại.
+    error: null
+  2.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 15.0
+    max_score: 0.687282
+    camera: dash_cam
+    passes:
+    - channels: HS
+      windows: 79
+      positive_windows: 27
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.687282
+      peak_after_traffic: 0.687282
+      reason: Phiếu mô hình và chuyển động
+    warnings: []
+    error: null
+  3.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 24.748
+    max_score: 0.703999
+    camera: cctv
+    passes:
+    - channels: HS
+      windows: 105
+      positive_windows: 0
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.0
+      peak_after_traffic: 0.703999
+      reason: Xe hai bánh và xe lớn tiến sát nhau trên ảnh, cần xác minh
+    warnings:
+    - Ít phiếu tai nạn, cần xem lại hình ảnh để xác nhận.
+    - Thiếu 1.80s sau sự kiện do cuối video hoặc đoạn bị loại.
+    error: null
+  4.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 0.267
+    max_score: 0.821372
+    camera: cctv
+    passes:
+    - channels: HS
+      windows: 174
+      positive_windows: 98
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.821372
+      peak_after_traffic: 0.821372
+      reason: Phiếu mô hình và chuyển động
+    warnings:
+    - Thiếu 3.73s trước sự kiện do đầu video hoặc đoạn bị loại.
+    error: null
+  5.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 12.267
+    max_score: 0.800378
+    camera: cctv
+    passes:
+    - channels: HS
+      windows: 52
+      positive_windows: 29
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.800378
+      peak_after_traffic: 0.800378
+      reason: Phiếu mô hình và chuyển động
+    warnings:
+    - Thiếu 2.70s sau sự kiện do cuối video hoặc đoạn bị loại.
+    error: null
+  6.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 4.733
+    max_score: 0.69921
+    camera: cctv
+    passes:
+    - channels: HS
+      windows: 36
+      positive_windows: 36
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.577433
+      peak_after_traffic: 0.69921
+      reason: Người và xe tiến sát nhau trên ảnh, cần xác minh
+    warnings: []
+    error: null
+  7.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 6.5
+    max_score: 0.740803
+    camera: cctv
+    passes:
+    - channels: HS
+      windows: 51
+      positive_windows: 0
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.0
+      peak_after_traffic: 0.740803
+      reason: Xe hai bánh và xe lớn tiến sát nhau trên ảnh, cần xác minh
+    warnings:
+    - Ít phiếu tai nạn, cần xem lại hình ảnh để xác nhận.
+    error: null
+  8.mp4:
+    status: LOSS
+    channels: *id001
+    t_s: null
+    max_score: 0.61401
+    camera: chưa xét
+    passes:
+    - channels: HS
+      windows: 559
+      positive_windows: 254
+      rejected_no_vehicle: 5
+      peak_before_traffic: 0.8675
+      peak_after_traffic: 0.61401
+      reason: Loại cửa sổ thiếu phương tiện, các cửa sổ còn lại dưới ngưỡng
+    warnings: []
+    error: null
+  9.mp4:
+    status: LOSS
+    channels: *id001
+    t_s: null
+    max_score: 0.481356
+    camera: chưa xét
+    passes:
+    - channels: HS
+      windows: 20
+      positive_windows: 20
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.481356
+      peak_after_traffic: 0.481356
+      reason: Điểm cao nhất dưới ngưỡng WIN
+    warnings: []
+    error: null
+  A.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 18.754
+    max_score: 0.639364
+    camera: dash_cam
+    passes:
+    - channels: HS
+      windows: 85
+      positive_windows: 40
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.639364
+      peak_after_traffic: 0.639364
+      reason: Phiếu mô hình và chuyển động
+    warnings:
+    - Ít phiếu tai nạn, cần xem lại hình ảnh để xác nhận.
+    - Thiếu 0.75s sau sự kiện do cuối video hoặc đoạn bị loại.
+    error: null
+  B.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 7.241
+    max_score: 0.720624
+    camera: dash_cam
+    passes:
+    - channels: HS
+      windows: 225
+      positive_windows: 103
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.720624
+      peak_after_traffic: 0.720624
+      reason: Phiếu mô hình và chuyển động
+    warnings: []
+    error: null
+  C.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 14.248
+    max_score: 0.86561
+    camera: dash_cam
+    passes:
+    - channels: HS
+      windows: 113
+      positive_windows: 59
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.86561
+      peak_after_traffic: 0.86561
+      reason: Phiếu mô hình và chuyển động
+    warnings: []
+    error: null
+  D.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 7.641
+    max_score: 0.875
+    camera: dash_cam
+    passes:
+    - channels: HS
+      windows: 491
+      positive_windows: 160
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.875
+      peak_after_traffic: 0.875
+      reason: Phiếu mô hình và chuyển động
+    warnings: []
+    error: null
+  E.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 88.088
+    max_score: 0.76898
+    camera: dash_cam
+    passes:
+    - channels: HS
+      windows: 96
+      positive_windows: 73
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.76898
+      peak_after_traffic: 0.76898
+      reason: Phiếu mô hình và chuyển động
+    warnings:
+    - Thiếu 2.94s sau sự kiện do cuối video hoặc đoạn bị loại.
+    error: null
+  G.mp4:
+    status: LOSS
+    channels: *id001
+    t_s: null
+    max_score: 0.491274
+    camera: chưa xét
+    passes:
+    - channels: HS
+      windows: 1193
+      positive_windows: 478
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.491274
+      peak_after_traffic: 0.491274
+      reason: Điểm cao nhất dưới ngưỡng WIN
+    warnings: []
+    error: null
+  H.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 16.75
+    max_score: 0.9498
+    camera: cctv
+    passes:
+    - channels: HS
+      windows: 184
+      positive_windows: 63
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.9498
+      peak_after_traffic: 0.9498
+      reason: Phiếu mô hình và chuyển động
+    warnings: []
+    error: null
+config:
+  paths:
+    python: .venv/Scripts/python.exe
+    input: thuat_toan/video_input
+    output: out_put
+    tuning_log: docs/tinh_chinh.log
+    extensions:
+    - .mp4
+    - .avi
+    - .mov
+    - .mkv
+    - .flv
+    - .wmv
+    - .webm
+    - .m4v
+    - .ts
+    temporary: scaled.mp4
+  files:
+    clip: tong_hop_9s.mp4
+    event: winloss_2s.mp4
+    scores: bieu_do_winloss.png
+    flow: bieu_do_flow.png
+    tracks: bieu_do_bytetrack.png
+    csv: du_lieu.csv
+    summary: ket_luan.txt
+  upscale:
+    height: 720
+    sharpen_amount: 0.8
+    kernel: 5
+    preset: ultrafast
+    crf: 18
+    clip_preset: veryfast
+    clip_crf: 18
+  frame:
+    threads: 2
+    size:
+    - 384
+    - 216
+    channels_first: *id001
+    channels_fallback:
+    - H
+    - S
+    - V
+    bins:
+    - 30
+    - 32
+    - 16
+    min_success_ratio: 0.8
+    scene_diff_threshold: 0.4
+    presenter_model: thuat_toan/yunet.onnx
+    presenter_face_area_ratio: 0.009
+    presenter_min_seconds: 1.25
+    presenter_confidence: 0.76
+    presenter_step_s: 0.25
+    presenter_gap_s: 0.5
+    presenter_pad_s: 0.25
+  winloss:
+    model: best.pt
+    window_s: 2
+    step_s: 0.25
+    frames_per_s: 4
+    threshold: 0.62
+    motion_size:
+    - 192
+    - 108
+    motion_grid:
+    - 12
+    - 6
+    local_percentile: 90
+    local_scale: 1.85
+    local_floor: 46
+    global_scale: 30
+    weights:
+      vote: 0.2
+      local: 0.62
+      global: 0.18
+    edge_penalty: 0.9
+    weak_vote_max: 0.25
+    strong_margin: 0.75
+    weak_factor: 0.7
+    short_scene_s: 4
+    short_factor: 0.6
+    min_gap: 0.1
+    confidence: 0.25
+    imgsz: 640
+    batch: 8
+    stop:
+      context_s: 2
+      min_before: 3
+      max_after: 0.6
+      min_drop_ratio: 10
+      min_peak: 9
+      min_local: 36
+      edge_penalty: 0.22
+  traffic:
+    enabled: true
+    samples_per_s: 5
+    confidence: 0.12
+    person_class: 0
+    two_wheelers:
+    - 1
+    - 3
+    large_vehicles:
+    - 5
+    - 7
+    min_vehicle_confidence: 0.3
+    min_vehicle_samples: 2
+    verify_median_motion: 1.2
+    verify_context_s: 1
+    sustained_vote: 0.75
+    min_pair_confidence: 0.18
+    min_history_s: 0.18
+    max_history_s: 0.65
+    max_travel_per_s: 0.7
+    person_travel_per_s: 0.15
+    max_size_ratio: 2.3
+    min_approach: 0.025
+    max_gap: 0.045
+    min_separation: 0.045
+    min_large_area: 0.008
+    pair_weights:
+      proximity: 0.4
+      approach: 0.35
+      confidence: 0.25
+    full_approach: 0.07
+    edge_penalty: 0.4
+  camera:
+    force_type: auto
+    step_s: 0.2
+    context_s: 20
+    min_samples: 3
+    min_score_gap: 0.15
+    sky_ratio_max_cctv: 0.21
+    sky_region: 0.36
+    sky_blue_min:
+    - 88
+    - 35
+    - 105
+    sky_blue_max:
+    - 135
+    - 255
+    - 255
+    cloud_sat: 55
+    cloud_value: 170
+    road_sat: 65
+    road_value:
+    - 40
+    - 210
+    road_region:
+    - 0.5
+    - 0.8
+    - 0.25
+    - 0.75
+    road_min_ratio: 0.25
+    hood_region_ratio: 0.2
+    hood_max_diff: 7
+    moving_fraction: 0.32
+    move_px: 0.65
+    affine_inliers: 0.8
+    uniform_motion_fraction: 0.55
+    dark_value: 55
+    horizontal_ratio: 1.5
+    weights_cctv:
+      still: 0.4
+      no_sky: 0.35
+      road: 0.1
+      horizontal: 0.15
+    weights_dash:
+      moving: 0.45
+      sky: 0.3
+      hood: 0.15
+      road: 0.1
+  lookback_s: 4
+  after_s: 3
+  flow:
+    cell_px: 48
+    corners: 450
+    quality: 0.01
+    min_distance: 6
+    min_points: 8
+    ransac_px: 1.5
+    residual_px: 1.8
+    percentile: 95
+    min_outliers: 4
+    peak_mad: 1.6
+  tracker:
+    detector_model: yolov8s.pt
+    config: bytetrack.yaml
+    classes:
+    - 1
+    - 2
+    - 3
+    - 5
+    - 7
+    imgsz: 960
+    batch: 4
+    track_high_thresh: 0.25
+    track_low_thresh: 0.1
+    new_track_thresh: 0.25
+    track_buffer: 30
+    match_thresh: 0.8
+    fuse_score: true
+    speed_smoothing_s: 0.2
+  report:
+    max_tracks: 8
+    dpi: 125
+
+---
+finished_at: '2026-12-26T14:36:04+07:00'
+first_win_ratio: 1.0
+videos:
+  1.mp4:
+    status: WIN
+    channels: &id001
+    - H
+    - S
+    t_s: 7.5
+    max_score: 0.934377
+    camera: dash_cam
+    passes:
+    - channels: HS
+      windows: 108
+      positive_windows: 58
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.934377
+      peak_after_traffic: 0.934377
+      reason: Chuyển động giảm đột ngột sau đỉnh
+    warnings:
+    - Ít phiếu tai nạn, cần xem lại hình ảnh để xác nhận.
+    error: null
+  4.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 1.733
+    max_score: 0.840333
+    camera: cctv
+    passes:
+    - channels: HS
+      windows: 174
+      positive_windows: 98
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.821372
+      peak_after_traffic: 0.840333
+      reason: Xe hai bánh tiến sát ô tô, có phiếu mô hình hỗ trợ
+    warnings:
+    - Thiếu 2.27s trước sự kiện do đầu video hoặc đoạn bị loại.
+    error: null
+  5.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 7.267
+    max_score: 0.870036
+    camera: cctv
+    passes:
+    - channels: HS
+      windows: 52
+      positive_windows: 29
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.800378
+      peak_after_traffic: 0.870036
+      reason: Đỉnh chuyển động có xe trước chuỗi phiếu dương, cần kiểm tra rung máy
+    warnings:
+    - Ít phiếu tai nạn, cần xem lại hình ảnh để xác nhận.
+    error: null
+  11.mp4:
+    status: WIN
+    channels: *id001
+    t_s: 2.733
+    max_score: 0.840963
+    camera: unknown
+    passes:
+    - channels: HS
+      windows: 121
+      positive_windows: 117
+      rejected_no_vehicle: 0
+      peak_before_traffic: 0.840963
+      peak_after_traffic: 0.840963
+      reason: Phiếu mô hình và chuyển động
+    warnings:
+    - Thiếu 1.27s trước sự kiện do đầu video hoặc đoạn bị loại.
+    - unknown – không đủ bằng chứng phân loại, bỏ qua theo dõi.
+    error: null
+config:
+  paths:
+    python: .venv/Scripts/python.exe
+    input: thuat_toan/video_input
+    output: out_put
+    tuning_log: docs/tinh_chinh.log
+    extensions:
+    - .mp4
+    - .avi
+    - .mov
+    - .mkv
+    - .flv
+    - .wmv
+    - .webm
+    - .m4v
+    - .ts
+    temporary: scaled.mp4
+  files:
+    clip: tong_hop_9s.mp4
+    event: winloss_2s.mp4
+    scores: bieu_do_winloss.png
+    flow: bieu_do_flow.png
+    tracks: bieu_do_bytetrack.png
+    csv: du_lieu.csv
+    summary: ket_luan.txt
+  upscale:
+    height: 720
+    sharpen_amount: 0.8
+    kernel: 5
+    preset: ultrafast
+    crf: 18
+    clip_preset: veryfast
+    clip_crf: 18
+  frame:
+    threads: 2
+    size:
+    - 384
+    - 216
+    channels_first: *id001
+    channels_fallback:
+    - H
+    - S
+    - V
+    bins:
+    - 30
+    - 32
+    - 16
+    min_success_ratio: 0.8
+    scene_diff_threshold: 0.4
+    presenter_model: thuat_toan/yunet.onnx
+    presenter_face_area_ratio: 0.009
+    presenter_min_seconds: 1.25
+    presenter_confidence: 0.76
+    presenter_step_s: 0.25
+    presenter_gap_s: 0.5
+    presenter_pad_s: 0.25
+  winloss:
+    model: best.pt
+    window_s: 2
+    step_s: 0.25
+    frames_per_s: 4
+    threshold: 0.62
+    motion_size:
+    - 192
+    - 108
+    motion_grid:
+    - 12
+    - 6
+    local_percentile: 90
+    local_scale: 1.85
+    local_floor: 46
+    global_scale: 30
+    weights:
+      vote: 0.2
+      local: 0.62
+      global: 0.18
+    edge_penalty: 0.9
+    weak_vote_max: 0.25
+    strong_margin: 0.75
+    weak_factor: 0.7
+    short_scene_s: 4
+    short_factor: 0.6
+    min_gap: 0.1
+    confidence: 0.25
+    imgsz: 640
+    batch: 8
+    stop:
+      context_s: 2
+      min_before: 3
+      max_after: 0.6
+      min_drop_ratio: 10
+      min_peak: 9
+      min_local: 36
+      edge_penalty: 0.22
+  traffic:
+    enabled: true
+    samples_per_s: 5
+    confidence: 0.12
+    person_class: 0
+    two_wheelers:
+    - 1
+    - 3
+    large_vehicles:
+    - 5
+    - 7
+    min_vehicle_confidence: 0.3
+    min_vehicle_samples: 2
+    verify_median_motion: 1.2
+    verify_context_s: 1
+    sustained_vote: 0.75
+    min_pair_confidence: 0.18
+    min_history_s: 0.18
+    max_history_s: 0.65
+    max_travel_per_s: 0.7
+    person_travel_per_s: 0.15
+    max_size_ratio: 2.3
+    min_approach: 0.025
+    max_gap: 0.045
+    min_separation: 0.045
+    min_large_area: 0.008
+    pair_weights:
+      proximity: 0.4
+      approach: 0.35
+      confidence: 0.25
+    full_approach: 0.07
+    edge_penalty: 0.4
+    boundary:
+      margin_s: 1
+      car_class: 2
+      min_car_area: 0.002
+      vote_support: 0.25
+      min_median_motion: 5
+      min_peak_ratio: 0.8
+      max_vote_delay_s: 2
+  camera:
+    force_type: auto
+    step_s: 0.2
+    context_s: 20
+    min_samples: 3
+    min_score_gap: 0.15
+    sky_ratio_max_cctv: 0.21
+    sky_region: 0.36
+    sky_blue_min:
+    - 88
+    - 35
+    - 105
+    sky_blue_max:
+    - 135
+    - 255
+    - 255
+    cloud_sat: 55
+    cloud_value: 170
+    road_sat: 65
+    road_value:
+    - 40
+    - 210
+    road_region:
+    - 0.5
+    - 0.8
+    - 0.25
+    - 0.75
+    road_min_ratio: 0.25
+    hood_region_ratio: 0.2
+    hood_max_diff: 7
+    moving_fraction: 0.32
+    move_px: 0.65
+    affine_inliers: 0.8
+    uniform_motion_fraction: 0.55
+    dark_value: 55
+    max_direction_bias: 0.35
+    horizontal_ratio: 1.5
+    weights_cctv:
+      still: 0.4
+      no_sky: 0.35
+      road: 0.1
+      horizontal: 0.15
+    weights_dash:
+      moving: 0.45
+      sky: 0.3
+      hood: 0.15
+      road: 0.1
+  lookback_s: 4
+  after_s: 3
+  flow:
+    cell_px: 48
+    corners: 450
+    quality: 0.01
+    min_distance: 6
+    min_points: 8
+    ransac_px: 1.5
+    residual_px: 1.8
+    percentile: 95
+    min_outliers: 4
+    peak_mad: 1.6
+  tracker:
+    detector_model: yolov8s.pt
+    config: bytetrack.yaml
+    classes:
+    - 1
+    - 2
+    - 3
+    - 5
+    - 7
+    imgsz: 960
+    batch: 4
+    track_high_thresh: 0.25
+    track_low_thresh: 0.1
+    new_track_thresh: 0.25
+    track_buffer: 30
+    match_thresh: 0.8
+    fuse_score: true
+    speed_smoothing_s: 0.2
+  report:
+    max_tracks: 8
+    dpi: 125

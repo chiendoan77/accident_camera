@@ -1,22 +1,23 @@
 Chạy từ thư mục gốc thaythanh. Kết quả nằm trong out_put theo tên video.
 py main.py "D:\Video giao thông\camera 01.mp4"  – Xử lý một video trên máy.
-py main.py ".\video_input\B.mp4" "D:\Videos\H.mp4"  – Xử lý các tệp được chọn.
+py main.py ".\thuat_toan\video_input\B.mp4" "D:\Videos\H.mp4"  – Xử lý các tệp được chọn.
 py main.py A.mp4  – Tìm tệp ở thư mục gọi lệnh, sau đó trong thuat_toan/video_input.
 py main.py  – Xử lý toàn bộ thư mục đầu vào trong config.yaml.
 
 config.yaml – Đường dẫn, tên tệp, thời lượng, ngưỡng, trọng số và cấu hình mô hình.
-main.py – Chạy B1 → B3 → B2 → B4 → B5 → báo cáo. Nếu dưới 80% đầu vào có WIN, chạy lại B3 và B2 với HSV.
+main.py – Chuẩn hóa video → tách cảnh → WIN/LOSS → phân tích camera → cắt video → báo cáo. Nếu tỷ lệ WIN thấp hơn ngưỡng cấu hình, thử lại các LOSS với HSV và giữ WIN của lượt HS.
 thuat_toan/src/dau_vao.py – Kiểm tra đường dẫn và chọn video từ dòng lệnh.
-thuat_toan/src/b1_upscale.py – Phóng Lanczos và làm nét video thấp hơn 720p, giữ FPS.
-thuat_toan/src/b3_frame.py – So histogram liên tiếp, tách cảnh và loại đoạn có mặt lớn kéo dài bằng thuat_toan/yunet.onnx.
-thuat_toan/src/b2_winloss.py – Kết hợp phiếu từ best.pt với thay đổi cục bộ và toàn khung, chọn cửa sổ WIN cao nhất.
-thuat_toan/src/b4_dashcam.py – Chấm điểm camera qua nhiều khung, che capo, bù chuyển động và tìm cụm điểm bất thường.
-thuat_toan/src/b4_cctv.py – Chạy YOLO và ByteTrack ngược thời gian, tính tâm xe và tốc độ theo pixel/giây.
-thuat_toan/src/b5_cut.py – Xuất đoạn đối chiếu 2 giây và đoạn tổng hợp khi có WIN, giữ âm thanh nếu có.
+thuat_toan/src/upscale.py – Phóng Lanczos và làm nét video thấp hơn 720p, giữ FPS.
+thuat_toan/src/frame.py – So histogram liên tiếp, tách cảnh và loại đoạn có mặt lớn kéo dài bằng thuat_toan/yunet.onnx.
+thuat_toan/src/winloss.py – Kết hợp phiếu từ best.pt với thay đổi cục bộ, toàn khung và dấu hiệu dừng đột ngột.
+thuat_toan/src/traffic.py – Kiểm tra phương tiện, tìm các cặp tiến sát nhau và căn lại các đỉnh gần đầu, cuối video. Có thể đề xuất WIN dù cửa sổ không có phiếu.
+thuat_toan/src/dashcam.py – Chấm điểm camera qua nhiều khung, che capo, bù chuyển động và tìm cụm điểm bất thường.
+thuat_toan/src/cctv.py – Chạy YOLO và ByteTrack ngược thời gian, tính tâm xe và tốc độ theo pixel/giây.
+thuat_toan/src/cut.py – Xuất đoạn đối chiếu 2 giây và đoạn tổng hợp khi có WIN, giữ âm thanh nếu có.
 thuat_toan/src/report.py – Vẽ biểu đồ, ghi du_lieu.csv và ket_luan.txt.
 
-thuat_toan/src/nhat_ky.py – Ghi nối tiếp thời gian, kết quả và cấu hình từng lượt vào docs/tinh_chinh.log.
+thuat_toan/src/nhat_ky.py – Ghi nối tiếp cấu hình, số cửa sổ có phiếu, điểm trước và sau kiểm tra giao thông, lý do và kết quả từng lượt vào docs/tinh_chinh.log.
 
-CSV đánh số frame từ 0, điểm ghi tại đầu cửa sổ. Mỗi ID xe có một dòng mỗi khung. Với dash_cam, x và y là tâm cụm trên frame chuẩn hóa. Với CCTV, tọa độ tính trên video sau B1.
-LOSS chỉ xuất đoạn đối chiếu nếu đủ thời lượng. Camera unknown không có biểu đồ B4. WIN là cảnh cần xem lại.
+CSV đánh số frame từ 0, điểm ghi tại đầu cửa sổ. Mỗi ID xe có một dòng mỗi khung. Với dash_cam, x và y là tâm cụm trên frame chuẩn hóa. Với CCTV, tọa độ tính trên video sau khi chuẩn hóa độ phân giải.
+LOSS chỉ xuất đoạn đối chiếu nếu đủ thời lượng. Camera unknown không có biểu đồ theo dõi. WIN là cảnh cần xem lại.
 Môi trường Python, best.pt và yolov8s.pt nằm tại thư mục gốc. YuNet lấy từ OpenCV Zoo (face_detection_yunet_2023mar.onnx).

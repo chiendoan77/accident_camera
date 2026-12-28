@@ -23,7 +23,7 @@ if __name__ == "__main__":
 import cv2
 import yaml
 
-from thuat_toan.src import dau_vao, nhat_ky, b1_upscale, b2_winloss, b3_frame, b4_cctv, b4_dashcam, b5_cut, report
+from thuat_toan.src import cctv, cut, dashcam, dau_vao, frame, nhat_ky, report, traffic, upscale, winloss
 
 
 @dataclass
@@ -32,11 +32,13 @@ class Result:
     folder: Path
     path: Path = None
     fps: float = 0
-    scenes: b3_frame.Scenes = None
+    scenes: frame.Scenes = None
     windows: list = field(default_factory=list)
-    best: b2_winloss.Window = None
+    best: winloss.Window = None
     cache: dict = field(default_factory=dict)
     signal: object = None
+    boxes: dict = field(default_factory=dict)
+    passes: list = field(default_factory=list)
     camera: str = "chưa xét"
     confidence: float = 0.
     scores: tuple = ()
@@ -47,39 +49,59 @@ class Result:
 
 
 def detect(r, cfg, channels):
-    print(r.source.name, "B3", "".join(channels), flush=True)
-    r.scenes = b3_frame.analyze(r.path, r.fps, cfg["frame"], channels)
+    print(r.source.name, "Tách cảnh", "".join(channels), flush=True)
+    floor = winloss.motion_scales(r.scenes, r.signal, cfg["winloss"]) if r.scenes else None
+    r.scenes = frame.analyze(r.path, r.fps, cfg["frame"], channels)
     if r.signal is None:
-        r.signal = b2_winloss.motion_signal(r.path, cfg["winloss"])
-    r.windows, r.best = b2_winloss.evaluate(r.path, r.fps, r.scenes, cfg["winloss"], r.cache, r.signal)
-    top = max((w.score for w in r.windows), default=0.)
-    print(r.source.name, "B2", f"{top:.3f}", f"WIN t={r.best.start/r.fps:.2f}" if r.best else "LOSS", flush=True)
+        r.signal = winloss.motion_signal(r.path, cfg["winloss"])
+    r.windows, r.best = winloss.evaluate(r.path, r.fps, r.scenes, cfg["winloss"], r.cache, r.signal, floor)
+    raw = max((w.score for w in r.windows), default=0.)
+    traffic.refine(r, cfg)
+    peak = r.best or max(r.windows, key=lambda w: w.score, default=None)
+    top = peak.score if peak else 0.
+    rejected = sum(w.reason == traffic.NO_VEHICLE for w in r.windows)
+    positive = sum(w.vote > 0 for w in r.windows)
+    if r.best:
+        reason = r.best.reason
+    elif not peak:
+        reason = "Không có đoạn hợp lệ đủ dài"
+    elif rejected:
+        reason = "Loại cửa sổ thiếu phương tiện, các cửa sổ còn lại dưới ngưỡng"
+    elif not positive:
+        reason = "Không có phiếu dương và không đủ bằng chứng giao thông"
+    else:
+        reason = "Điểm cao nhất dưới ngưỡng WIN"
+    r.passes.append(dict(channels="".join(channels), windows=len(r.windows),
+                         positive_windows=positive, rejected_no_vehicle=rejected,
+                         peak_before_traffic=round(raw, 6), peak_after_traffic=round(top, 6),
+                         reason=reason))
+    print(r.source.name, "WIN/LOSS", f"{top:.3f}", f"WIN t={r.best.start/r.fps:.2f}" if r.best else "LOSS", flush=True)
 
 
 def lookback(r, first, cfg):
     camera = cfg["camera"]
     start, end = r.best.start, r.best.end
     a = next(a for a, b in r.scenes.valid if a <= start < b)
-    samples = b4_dashcam.read_buffer(r.path, max(a, start - round(r.fps * camera["context_s"])),
-                                     end, cfg["frame"]["size"], max(1, round(r.fps * camera["step_s"])))
-    r.camera, r.confidence, dash, cctv = b4_dashcam.classify(samples, cfg)
-    r.scores = dash, cctv
+    samples = dashcam.read_buffer(r.path, max(a, start - round(r.fps * camera["context_s"])),
+                                  end, cfg["frame"]["size"], max(1, round(r.fps * camera["step_s"])))
+    r.camera, r.confidence, dash_score, cctv_score = dashcam.classify(samples, cfg)
+    r.scores = dash_score, cctv_score
     if camera["force_type"] != "auto":
         r.notes.append("Đã ép loại camera theo cấu hình.")
-    print(r.source.name, "B4", r.camera, f"dash_cam={dash:.3f} cctv={cctv:.3f}", flush=True)
+    print(r.source.name, "Phân loại camera", r.camera, f"dash_cam={dash_score:.3f} cctv={cctv_score:.3f}", flush=True)
     if r.camera == "unknown":
         r.notes.append("unknown – không đủ bằng chứng phân loại, bỏ qua theo dõi.")
         return
     if a > first:
         r.notes.append("Có đổi cảnh trong khoảng xét ngược, ngắt theo dõi tại ranh giới cảnh.")
     size = cfg["frame"]["size"] if r.camera == "dash_cam" else None
-    frames = b4_dashcam.read_buffer(r.path, max(a, first), start + 1, size)
+    frames = dashcam.read_buffer(r.path, max(a, first), start + 1, size)
     if r.camera == "dash_cam":
-        r.flow = b4_dashcam.analyze(frames, cfg)
+        r.flow = dashcam.analyze(frames, cfg)
         if not r.flow:
             r.notes.append("Không đủ điểm để ước lượng chuyển động.")
     else:
-        r.tracks = b4_cctv.analyze(frames, r.fps, cfg["tracker"])
+        r.tracks = cctv.analyze(frames, r.fps, cfg["tracker"])
         if not r.tracks:
             r.notes.append("Không theo dõi được xe trong khoảng xét ngược.")
 
@@ -88,19 +110,19 @@ def export(r, cfg):
     files = cfg["files"]
     chosen = r.best or max(r.windows, key=lambda w: w.score, default=None)
     if chosen:
-        b5_cut.cut(r, chosen.start, chosen.end, r.folder / files["event"], cfg["upscale"])
+        cut.cut(r, chosen.start, chosen.end, r.folder / files["event"], cfg["upscale"])
     else:
         r.notes.append("Không có đoạn hợp lệ đủ dài để xuất cửa sổ.")
     if r.best:
         if r.best.vote <= cfg["winloss"]["weak_vote_max"]:
             r.notes.append("Ít phiếu tai nạn, cần xem lại hình ảnh để xác nhận.")
-        first, last = b5_cut.bounds(r, cfg)
+        first, last = cut.bounds(r, cfg)
         try:
             lookback(r, first, cfg)
         except Exception as exc:
-            r.error = f"B4: {exc}"
+            r.error = f"Phân tích trước sự kiện: {exc}"
             r.notes.append(r.error)
-        b5_cut.cut(r, first, last, r.folder / files["clip"], cfg["upscale"])
+        cut.cut(r, first, last, r.folder / files["clip"], cfg["upscale"])
     report.write(r, cfg)
 
 
@@ -116,14 +138,14 @@ def fail(r, exc, cfg):
 
 def main(argv=(), cwd=None):
     cfg = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
-    paths, files, frame = cfg["paths"], cfg["files"], cfg["frame"]
+    paths, files, frame_cfg = cfg["paths"], cfg["files"], cfg["frame"]
     if cfg["camera"]["force_type"] not in ("auto", "dash_cam", "cctv"):
         raise ValueError("Sai camera.force_type")
     if len(set(files.values())) != len(files) or any(Path(v).name != v or not v for v in files.values()):
         raise ValueError("Tên file đầu ra phải riêng biệt và không chứa đường dẫn")
     if Path(paths["temporary"]).name != paths["temporary"]:
         raise ValueError("paths.temporary phải là tên file")
-    cv2.setNumThreads(frame["threads"])
+    cv2.setNumThreads(frame_cfg["threads"])
     folder, output = Path(paths["input"]), Path(paths["output"])
     output.mkdir(exist_ok=True, parents=True)
     sources = dau_vao.select_videos(argv, paths, cwd or Path.cwd())
@@ -142,20 +164,22 @@ def main(argv=(), cwd=None):
                     (r.folder / name).unlink(missing_ok=True)
                 work = Path(tmp) / str(index)
                 work.mkdir()
-                print(p.name, "B1", flush=True)
-                r.path, r.fps = b1_upscale.upscale(p, work / paths["temporary"], cfg["upscale"])
-                detect(r, cfg, frame["channels_first"])
+                print(p.name, "Chuẩn hóa độ phân giải", flush=True)
+                r.path, r.fps = upscale.upscale(p, work / paths["temporary"], cfg["upscale"])
+                detect(r, cfg, frame_cfg["channels_first"])
             except Exception as exc:
                 fail(r, exc, cfg)
         ratio = sum(r.best is not None for r in results) / len(results)
         print(f"Tỷ lệ WIN lượt đầu: {ratio:.1%}", flush=True)
-        if ratio < frame["min_success_ratio"]:
+        if ratio < frame_cfg["min_success_ratio"]:
             for r in results:
-                if not r.error:
+                if not r.error and not r.best:
+                    previous = r.scenes, r.windows, r.best
                     try:
-                        detect(r, cfg, frame["channels_fallback"])
+                        detect(r, cfg, frame_cfg["channels_fallback"])
                     except Exception as exc:
-                        fail(r, exc, cfg)
+                        r.scenes, r.windows, r.best = previous
+                        r.notes.append(f"Lỗi lượt bổ sung, giữ kết quả lượt đầu. {exc}")
         for r in results:
             if not r.error:
                 try:

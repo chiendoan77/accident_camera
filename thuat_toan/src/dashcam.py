@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 
-from .b1_upscale import capture
+from .upscale import capture
 
 
 def read_buffer(path, first, last, size, stride=1):
@@ -50,6 +50,11 @@ def classify(frames, cfg):
                 dx, dy = np.abs(q - p).T
                 active = np.hypot(dx, dy) > c["move_px"]
                 moving = float(active.mean() > c["moving_fraction"])
+                uniform = False
+                if moving:
+                    matrix, mask = cv2.estimateAffinePartial2D(
+                        p, q, method=cv2.RANSAC, ransacReprojThreshold=cfg["flow"]["ransac_px"])
+                    uniform = matrix is not None and mask.mean() >= c["affine_inliers"]
                 horizontal = np.mean(dx[active] > c["horizontal_ratio"] * dy[active]) if active.any() else 0.
                 top = hsv[:round(h * c["sky_region"])]
                 blue = cv2.inRange(top, tuple(c["sky_blue_min"]), tuple(c["sky_blue_max"]))
@@ -60,10 +65,23 @@ def classify(frames, cfg):
                 low, high = c["road_value"]
                 road = np.mean((s <= c["road_sat"]) & (v >= low) & (v <= high)) >= c["road_min_ratio"]
                 stable = hood < h and cv2.absdiff(prev[hood:], gray[hood:]).mean() <= c["hood_max_diff"]
-                features.append(dict(moving=moving, still=1-moving, horizontal=horizontal,
-                                     sky=float(sky), no_sky=float(not sky), road=float(road),
+                dark = gray[:len(top)].mean() < c["dark_value"]
+                bias = abs(np.sign(q[active, 0] - p[active, 0]).mean()) if moving else None
+                features.append(dict(moving=moving, still=1-moving, horizontal=horizontal, uniform=uniform,
+                                     sky=float(sky), no_sky=float(not sky), road=float(road), bias=bias,
+                                     dark_hood=dark and stable and moving,
                                      hood=float(stable) * moving))
         prev = gray
+
+    biases = [f["bias"] for f in features if f["bias"] is not None]
+    if biases and np.mean(biases) <= c["max_direction_bias"]:
+        for f in features:
+            if f["dark_hood"]:
+                f["no_sky"] = 0.
+    if features and np.mean([f["uniform"] for f in features]) >= c["uniform_motion_fraction"]:
+        for f in features:
+            if f["uniform"]:
+                f.update(moving=0., still=1., hood=0., sky=0., horizontal=0.)
 
     def score(weights):
         if not features:

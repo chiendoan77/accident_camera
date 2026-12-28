@@ -101,6 +101,8 @@ def write(r, cfg):
              "Dùng kênh V: " + ("có" if "V" in r.scenes.channels else "không"),
              f"Đoạn loại do khuôn mặt xuất hiện lâu: {excluded or 'không có'}",
              f"Số cửa sổ WIN: {count} | LOSS: {len(r.windows)-count}"]
+    if r.passes:
+        lines.append(f"Căn cứ: {r.passes[-1]['reason']}. Ngưỡng WIN {cfg['winloss']['threshold']}.")
     if r.scores:
         lines.append("Điểm dash_cam: {:.3f} | cctv: {:.3f}".format(*r.scores))
     if r.best:

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-from .b1_upscale import capture
+from .upscale import capture
 
 
 @dataclass

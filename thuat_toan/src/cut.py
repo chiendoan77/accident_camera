@@ -1,4 +1,4 @@
-from .b1_upscale import ffmpeg
+from .upscale import ffmpeg
 
 
 def bounds(result, cfg):
