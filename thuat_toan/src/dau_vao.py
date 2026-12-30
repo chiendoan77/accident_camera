@@ -2,19 +2,39 @@ import argparse
 from pathlib import Path
 
 
-def select_videos(argv, paths, cwd):
+def arguments(argv):
     parser = argparse.ArgumentParser(description="Phân tích video giao thông trên máy.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--drive-login", action="store_true", help="Đăng nhập và kiểm tra thư mục Google Drive.")
+    mode.add_argument("--no-upload", action="store_true", help="Chỉ xử lý trên máy.")
+    mode.add_argument("--upload-only", action="store_true", help="Tải các thư mục kết quả đã có, có thể chỉ định tên thư mục.")
     parser.add_argument("videos", nargs="*", metavar="VIDEO",
                         help="Đường dẫn video hoặc tên tệp trong thư mục đầu vào. Bỏ trống để xử lý cả thư mục.")
-    args = parser.parse_args(argv)
+    args = parser.parse_intermixed_args(argv)
+    if args.drive_login and args.videos:
+        parser.error("--drive-login không nhận tên video.")
+    return parser, args
+
+
+def select_outputs(names, output, parser):
+    folders = {p.name.casefold(): p for p in output.iterdir() if p.is_dir() and not p.is_symlink()}
+    if not names:
+        return sorted(folders.values())
+    missing = [n for n in names if n.casefold() not in folders]
+    if missing:
+        parser.error(f"Không tìm thấy thư mục kết quả {missing!r}")
+    return list(dict.fromkeys(folders[n.casefold()] for n in names))
+
+
+def select_videos(videos, paths, cwd, parser):
     folder = Path(paths["input"])
     extensions = {ext.lower() for ext in paths["extensions"]}
-    if not args.videos:
+    if not videos:
         folder.mkdir(exist_ok=True, parents=True)
         return sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in extensions)
 
     selected = {}
-    for value in args.videos:
+    for value in videos:
         try:
             if value.lower().startswith("file:"):
                 source = Path.from_uri(value)

@@ -23,7 +23,7 @@ if __name__ == "__main__":
 import cv2
 import yaml
 
-from thuat_toan.src import cctv, cut, dashcam, dau_vao, frame, nhat_ky, report, traffic, upscale, winloss
+from thuat_toan.src import cctv, cut, dashcam, dau_vao, drive, frame, nhat_ky, report, traffic, upscale, winloss
 
 
 @dataclass
@@ -137,7 +137,16 @@ def fail(r, exc, cfg):
 
 
 def main(argv=(), cwd=None):
+    parser, args = dau_vao.arguments(argv)
     cfg = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+    if args.drive_login:
+        try:
+            drive.connect(cfg["drive"], login=True)
+        except Exception as exc:
+            print("Đăng nhập Drive thất bại.", drive.describe(exc))
+            return 1
+        print("Đã xác nhận quyền ghi vào", cfg["drive"]["folder_name"])
+        return 0
     paths, files, frame_cfg = cfg["paths"], cfg["files"], cfg["frame"]
     if cfg["camera"]["force_type"] not in ("auto", "dash_cam", "cctv"):
         raise ValueError("Sai camera.force_type")
@@ -148,7 +157,13 @@ def main(argv=(), cwd=None):
     cv2.setNumThreads(frame_cfg["threads"])
     folder, output = Path(paths["input"]), Path(paths["output"])
     output.mkdir(exist_ok=True, parents=True)
-    sources = dau_vao.select_videos(argv, paths, cwd or Path.cwd())
+    if args.upload_only:
+        uploader = drive.Uploader(cfg)
+        for folder in dau_vao.select_outputs(args.videos, output, parser):
+            uploader.upload(folder)
+        return uploader.finish()
+    uploader = drive.Uploader(cfg) if cfg["drive"]["enabled"] and not args.no_upload else None
+    sources = dau_vao.select_videos(args.videos, paths, cwd or Path.cwd(), parser)
     if not sources:
         print("Không có video trong", folder)
         return
@@ -186,13 +201,18 @@ def main(argv=(), cwd=None):
                     export(r, cfg)
                 except Exception as exc:
                     fail(r, exc, cfg)
+                else:
+                    if uploader and r.best and not r.error:
+                        uploader.upload(r.folder)
             print(r.source.name, r.error or "Đã xuất báo cáo", flush=True)
     try:
         nhat_ky.record(cfg, results, ratio)
     except OSError as exc:
         print(f"Không ghi được nhật ký cấu hình: {exc}")
     print(f"Hoàn tất {sum(not r.error for r in results)}/{len(results)} video.")
+    if uploader:
+        return uploader.finish()
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:], caller_dir)
+    sys.exit(main(sys.argv[1:], caller_dir))

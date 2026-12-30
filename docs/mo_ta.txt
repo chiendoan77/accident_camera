@@ -3,6 +3,15 @@ py main.py "D:\Video giao thông\camera 01.mp4"  – Xử lý một video trên 
 py main.py ".\thuat_toan\video_input\B.mp4" "D:\Videos\H.mp4"  – Xử lý các tệp được chọn.
 py main.py A.mp4  – Tìm tệp ở thư mục gọi lệnh, sau đó trong thuat_toan/video_input.
 py main.py  – Xử lý toàn bộ thư mục đầu vào trong config.yaml.
+py main.py --drive-login  – Đăng nhập lần đầu hoặc cấp lại quyền khi Google hết hạn. Chọn tài khoản có quyền ghi vào MODEL_v1/accident.
+py main.py --no-upload  – Chỉ xử lý trên máy. Có thể thêm tên video.
+py main.py --upload-only  – Tải lại các bộ kết quả đã ghép trong out_put, không chạy phân tích.
+py main.py --upload-only 7 A  – Chỉ tải hai thư mục kết quả 7 và A.
+
+drive.enabled bật tải tự động sau khi xuất báo cáo. Đặt false để tắt, lệnh --upload-only vẫn cho phép tải thủ công.
+Đích là MODEL_v1/accident/<tên video>. Mỗi bộ gồm CSV, ảnh WIN/LOSS, ảnh theo dõi nếu có và clip tổng hợp (mặc định tối đa khoảng 9 giây). Bỏ qua LOSS.
+Drive giữ nguyên các tệp giống hệt, chỉ cập nhật tệp do ứng dụng tạo. Nếu lỗi, kiểm tra docs/drive.log và dùng --upload-only để thử lại.
+Quyền OAuth cho phép quản lý Google Drive. Giữ kín client_secret*.json và token_upload.json. Token đọc token.json được giữ riêng.
 
 config.yaml – Đường dẫn, tên tệp, thời lượng, ngưỡng, trọng số và cấu hình mô hình.
 main.py – Chuẩn hóa video → tách cảnh → WIN/LOSS → phân tích camera → cắt video → báo cáo. Nếu tỷ lệ WIN thấp hơn ngưỡng cấu hình, thử lại các LOSS với HSV và giữ WIN của lượt HS.
@@ -15,6 +24,7 @@ thuat_toan/src/dashcam.py – Chấm điểm camera qua nhiều khung, che capo,
 thuat_toan/src/cctv.py – Chạy YOLO và ByteTrack ngược thời gian, tính tâm xe và tốc độ theo pixel/giây.
 thuat_toan/src/cut.py – Xuất đoạn đối chiếu 2 giây và đoạn tổng hợp khi có WIN, giữ âm thanh nếu có.
 thuat_toan/src/report.py – Vẽ biểu đồ, ghi du_lieu.csv và ket_luan.txt.
+thuat_toan/src/drive.py – Xác minh thư mục Drive, tải từng bộ kết quả, đối chiếu nội dung và ghi docs/drive.log.
 
 thuat_toan/src/nhat_ky.py – Ghi nối tiếp cấu hình, số cửa sổ có phiếu, điểm trước và sau kiểm tra giao thông, lý do và kết quả từng lượt vào docs/tinh_chinh.log.
 

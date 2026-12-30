@@ -23,6 +23,7 @@ __pycache__/
 # Bí mật và kết quả chạy
 client_secret*.json
 token_upload.json
+/docs/drive.log
 _tmp_video/
 runs/
 

@@ -1,0 +1,103 @@
+# Quá trình tinh chỉnh trên 18 video
+
+[Quy trình vận hành](quy_trinh.md) · [Thuật toán xử lý](thuat_toan.md) · [Nhật ký gốc](tinh_chinh.log)
+
+**Mục tiêu** là tìm lại các tình huống giao thông bị bỏ sót, đưa cửa sổ 2 giây về gần diễn biến chính và hạn chế chọn nhầm cảnh ngoài phạm vi giao thông. Đợt này điều chỉnh quy tắc chấm điểm và cấu hình. Trọng số của `best.pt` được giữ nguyên.
+
+**Kết quả quan sát được** là 15/18 video có đoạn đề xuất xem lại, so với 11/18 trước điều chỉnh. Năm video chuyển sang WIN và một video chuyển về LOSS. Bộ dữ liệu chưa có nhãn chuẩn nên 83,3% chỉ thể hiện tỷ lệ video có WIN. Chưa thể tính độ chính xác hoặc tỷ lệ bỏ sót.
+
+## 1. Xác lập mốc so sánh
+
+| Lượt chạy | Dữ liệu và vai trò |
+|---|---|
+| 25/12/2026, 19h16 | Thử trên A, B, C, D, E, G, H. Có 6/7 WIN. |
+| 25/12/2026, 19h50 | Mốc trước điều chỉnh trên 18 video. HS đạt 12/18. Lượt HSV chạy lại toàn bộ, còn 11/18. |
+| 26/12/2026, 14h35 | Chạy lại đủ 18 video. HS đạt 15/18, vượt ngưỡng 80% nên không cần chạy thêm V. |
+| 26/12/2026, 14h36 | Chạy lại 1, 4, 5, 11 để kiểm tra mốc gần biên và loại camera. Dùng kết quả này cho bốn video trong bảng cuối. |
+
+Lượt chạy riêng video 1 ngày 29/12 dùng để thử tải Drive. Không cộng lượt này vào tập 18 video.
+
+## 2. Từ lỗi quan sát đến thay đổi thuật toán
+
+### Bước 1. Tách cảnh hậu quả khỏi thời điểm xảy ra sự việc
+
+Trong thử nghiệm ban đầu trên 7 video, hệ thống chọn C tại giây 25,26 và D tại giây 129,46, khi hình ảnh đã chuyển sang hậu quả. Ở E, cảnh xe hỏng đứng yên và đoạn phỏng vấn cũng ảnh hưởng đến kết quả.
+
+- Chuyển từ cửa sổ 3 giây, bước 1 giây, 3 mẫu/giây sang cửa sổ 2 giây, bước 0,25 giây, 4 mẫu/giây.
+- Tăng ngưỡng điểm từ 0,60 lên 0,62. Đặt trọng số phiếu, chuyển động cục bộ và toàn ảnh lần lượt là 0,20, 0,62 và 0,18. Chuẩn hóa theo cảnh và ưu tiên đỉnh chuyển động gần tâm cửa sổ.
+- Hạ thời gian mặt lớn xuất hiện liên tục từ 2 xuống 1,25 giây. Ở E, quy tắc mới loại thêm đoạn 90,16–92,26 giây, nâng tổng số khoảng bị loại lên 8.
+
+Sau bước này, C chuyển về khoảng 14,25 giây và D về 7,64 giây. Hai mốc đã ổn định trước lượt so sánh 18 video.
+
+### Bước 2. Giữ WIN khi thử thêm kênh sáng
+
+Ở video 2, HS chọn giây 15 với điểm 0,6873. Khi thêm V, một ranh giới cảnh xuất hiện khoảng giây 0,23. Lịch lấy mẫu thay đổi và điểm cao nhất giảm còn 0,4606. Ở G, việc chia nhỏ cảnh làm thay đổi mức chuẩn hóa, dẫn tới WIN tại giây 55 dù hình ảnh chỉ cho thấy dòng xe đang chạy.
+
+Giữ ngưỡng kích hoạt lượt hai ở 80%. Khi cần, chỉ chạy HSV trên LOSS và dùng mức chuẩn hóa HS làm sàn. Khi thử riêng với HSV sau thay đổi, điểm của 8, 9 và G lần lượt là 0,6196, 0,4814 và 0,4795. Cả ba đều dưới 0,62.
+
+### Bước 3. Xử lý trường hợp không có phiếu dương
+
+**Ví dụ xuyên suốt là video 7.** Khi xem lại hình ảnh, xe máy và xe tải tiến sát nhau tại giao lộ khoảng giây 7,6. Tuy nhiên, cả 51 cửa sổ đều có tỷ lệ phiếu dương bằng 0. Công thức ban đầu trả về 0 ngay khi không có phiếu, nên hạ ngưỡng từ 0,62 xuống 0,60 cũng không giúp tìm lại cảnh.
+
+Bổ sung kiểm tra phương tiện ở 5 mẫu/giây. So các hộp cùng lớp qua nhiều khung trong cùng cảnh, kiểm tra khoảng cách và mức tiến sát. Sau đó ưu tiên cửa sổ có đỉnh gần tâm. Video 7 có 5 cửa sổ WIN, trong đó cửa sổ **6,5–8,5 giây** đạt điểm cao nhất 0,7408. Clip tổng hợp trải từ 2,5 đến 11,5 giây.
+
+| Video | Cửa sổ có ít nhất một phiếu dương | Đỉnh trước kiểm tra giao thông | Đỉnh sau kiểm tra | Quan sát |
+|---|---|---|---|---|
+| 3 | 0/105 | 0,0000 | 0,7040 | Đoạn phát lại có xe máy sát xe tải. |
+| 7 | 0/51 | 0,0000 | 0,7408 | Tình huống ở giao lộ nằm trong cửa sổ đã chọn. |
+| 10 | 0/72 | 0,0000 | 0,8851 | Xe máy và xe buýt chồng hình, có thể khác làn. |
+
+### Bước 4. Kiểm tra cả báo nhầm và mốc bị lệch
+
+| Dấu hiệu | Quyết định và kết quả |
+|---|---|
+| 6 có nhiều phiếu nhưng chuyển động yếu | Xét người tiến sát xe khi trung bình tỷ lệ phiếu đạt 0,75. Điểm từ 0,5774 lên 0,6992. Chưa rõ có va chạm. |
+| 8 quay trong cửa hàng | Với nền ít đổi, yêu cầu ít nhất 2 mẫu có phương tiện. Loại 5 cửa sổ trên lượt HS, đỉnh từ 0,8675 về 0,6140. |
+| 9 bị ghép nhầm người giữa các khung | Ghép theo cùng lớp và tâm gần nhất, giới hạn tốc độ và tỷ lệ kích thước. Điểm cuối 0,4814, giữ LOSS. |
+| 1 chọn cảnh sau khi xe đã dừng | So chuyển động trước và sau đỉnh, chuyển mốc từ 26,700 về 7,500 giây. |
+| 4 chọn quá sớm, 5 chọn lúc máy quay lia | Kiểm tra cặp xe sát đầu video và đỉnh chuyển động trước chuỗi phiếu mạnh sát cuối. Cửa sổ mới bao quát diễn biến cần xem ở cả hai video. |
+
+Khi phân loại camera, bổ sung kiểm tra chuyển động đồng đều do quay màn hình và hướng dịch chuyển trong cảnh tối. Video 1 được xếp vào `dash_cam`, 5 vào `cctv`. Video 11 vẫn là `unknown` vì hai điểm quá gần nhau.
+
+## 3. Kết quả đối chiếu từng video
+
+Hai cột thời gian là **đầu cửa sổ WIN** theo giây trên video gốc. LOSS nghĩa là không có cửa sổ đạt ngưỡng. Cột điểm dùng giá trị cao nhất của lần xử lý cuối, kể cả video LOSS.
+
+| Video | Trước | Sau | Điểm cuối | Nhận xét |
+|---|---|---|---|---|
+| 1 | 26,700 | 7,500 | 0,9344 | Xe máy đổ trước xe quay. |
+| 2 | LOSS | 15,000 | 0,6873 | Trời mưa, cần gạt nước che hình. Cần xác minh. |
+| 3 | LOSS | 24,748 | 0,7040 | Chọn đoạn phát lại. |
+| 4 | 0,267 | 1,733 | 0,8403 | Cửa sổ mới chứa thời điểm xe máy gặp ô tô khoảng giây 3. |
+| 5 | 12,267 | 7,267 | 0,8700 | Xe máy đổ cạnh xe đầu kéo, màn hình rung. |
+| 6 | LOSS | 4,733 | 0,6992 | Người và xe máy tiến sát nhau. Cần xác minh. |
+| 7 | LOSS | 6,500 | 0,7408 | Xe máy và xe tải ở giao lộ. |
+| 8 | LOSS | LOSS | 0,6140 | Trong cửa hàng, ngoài phạm vi giao thông. |
+| 9 | LOSS | LOSS | 0,4814 | Người khuất sau xe tải. Chưa thấy rõ va chạm. |
+| 10 | LOSS | 1,267 | 0,8851 | Cần xác minh khoảng cách thật giữa các xe. |
+| 11 | 2,733 | 2,733 | 0,8410 | Xe máy bốc đầu, chưa xác nhận va chạm. |
+| A | 18,754 | 18,754 | 0,6394 | Chỉ có 12,5% phiếu dương. Cần xác minh. |
+| B | 6,740 | 7,241 | 0,7206 | Giữ kết quả HS. |
+| C | 14,248 | 14,248 | 0,8656 | Giữ mốc trước cảnh hậu quả. |
+| D | 7,641 | 7,641 | 0,8750 | Giữ mốc trước cảnh hậu quả. |
+| E | 88,088 | 88,088 | 0,7690 | Cắt ngắn phần sau để tránh phỏng vấn. |
+| G | 55,000 | LOSS | 0,4913 | Chưa thấy va chạm rõ ở giây 55 và 208. |
+| H | 16,850 | 16,750 | 0,9498 | Giữ kết quả HS. |
+
+## 4. Kiểm tra độ ổn định và cách thử tiếp
+
+Trên dữ liệu đã trích, thử mọi tổ hợp của hai nhóm tham số sau.
+
+| Tham số | Ba giá trị đã thử | Giá trị giữ lại |
+|---|---|---|
+| `traffic.max_gap` | 0,040 · 0,045 · 0,050 | 0,045 |
+| `traffic.min_approach` | 0,020 · 0,025 · 0,030 | 0,025 |
+
+Cả 9 tổ hợp giữ nguyên nhãn và mốc chọn trên 18 video. Đã xem lại clip và biểu đồ của 1 và 7, kiểm tra hai clip đã căn mốc của 4 và 5. Kết quả cho thấy hai ngưỡng ít nhạy với thay đổi nhỏ trên chính bộ dữ liệu này. Các cảnh có xe che nhau, camera rung hoặc thiếu ánh sáng vẫn cần kiểm tra riêng.
+
+Để thử một thay đổi tiếp theo mà không tải kết quả thử lên Drive, thực hiện theo thứ tự sau.
+
+1. Sao lưu kết quả hiện tại, giữ nguyên danh sách video đầu vào và ghi lại cấu hình gốc. Chạy `py main.py --no-upload` để có mốc so sánh.
+2. Thay một nhóm tham số trong [cấu hình](../config.yaml), chạy lại cùng danh sách. Việc đổi số video có thể làm thay đổi quyết định chạy HSV.
+3. So `passes` trong [nhật ký](tinh_chinh.log). Xem `positive_windows` để phát hiện thiếu phiếu, `rejected_no_vehicle` để kiểm tra lọc phương tiện, `peak_before_traffic` và `peak_after_traffic` để tách tác động của bước kiểm tra giao thông.
+4. Đối chiếu clip với video gốc. Ghi thời điểm sự kiện quan sát được và đánh dấu riêng các ca chưa chắc. Khi có nhãn, dùng thêm tập video độc lập để đo báo nhầm, bỏ sót và số cửa sổ chứa đúng sự kiện.

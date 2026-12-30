@@ -5,6 +5,18 @@ paths:
   tuning_log: docs/tinh_chinh.log
   extensions: [.mp4, .avi, .mov, .mkv, .flv, .wmv, .webm, .m4v, .ts]
   temporary: scaled.mp4
+drive:
+  enabled: true
+  folder_id: 16w6yDwEDq1yYrxgu3UcTc3d9c5DZsPDD
+  folder_name: accident
+  parent_name: MODEL_v1
+  client_secret: client_secret*.json
+  token: token_upload.json
+  log: docs/drive.log
+  scope: https://www.googleapis.com/auth/drive
+  login_timeout_s: 240
+  request_timeout_s: 60
+  retries: 3
 files:
   clip: tong_hop_9s.mp4
   event: winloss_2s.mp4
