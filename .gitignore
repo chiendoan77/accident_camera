@@ -37,3 +37,4 @@ out_put/
 *.py[cod]
 /.venv/
 /backup_truoc_khi_chuyen/
+/tests

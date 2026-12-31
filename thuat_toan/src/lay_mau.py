@@ -22,11 +22,16 @@ def histogram(frame, cfg):
 
 def infer(batch, model, acc_id, cfg):
     results = model.predict([frame for _, _, frame in batch], classes=[acc_id],
-                            imgsz=cfg["imgsz"], conf=cfg["confidence"], verbose=False)
+                            imgsz=cfg["imgsz"], conf=min(cfg["display_confidence"], cfg["confidence"]),
+                            verbose=False)
     if len(results) != len(batch):
         raise RuntimeError("Thiếu kết quả suy luận")
     for (time, corr, _), result in zip(batch, results):
         yield time, corr, result.boxes.data.cpu().tolist()
+
+
+def sample_rate(fps, cfg):
+    return min(fps, max(1, math.floor(fps / cfg["fps_divisor"])))
 
 
 def frames(path, cfg, cam, data):
@@ -34,7 +39,7 @@ def frames(path, cfg, cam, data):
         fps = cap.get(cv2.CAP_PROP_FPS)
         if not math.isfinite(fps) or fps <= 0:
             fps = cfg["fallback_fps"]
-        step = 1 / min(cfg["target_fps"], fps)
+        step = 1 / sample_rate(fps, cfg)
         previous, last, next_t = None, -1, 0.
         last_gray, last_t = None, 0.
         data.update(fps=fps, indices=[], flow=[])

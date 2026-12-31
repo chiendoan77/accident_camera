@@ -96,8 +96,9 @@ def artifacts(folder, cfg):
     if not table.is_file() or table.is_symlink():
         raise DriveError(f"Thiếu CSV hợp lệ. {table.name}")
     rows = read_reviews(table)
+    template = cfg["clip"] if rows and "clip_cua_so" in rows[0] else cfg["legacy_clip"]
     allowed = {
-        (cfg["clip"].format(name=video.replace(".", "_"), index=i, level=level), level)
+        (template.format(name=video.replace(".", "_"), index=i, level=level), level)
         for i in range(1, len(rows) + 1) for level in ("xac_nhan", "nghi_ngo")
     }
     clips = []

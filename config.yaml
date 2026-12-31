@@ -9,7 +9,10 @@ detect:
   video_folder: "{stem}"
   summary: tong_hop.csv
   review: "{name}.csv"
-  clip: "{name}_{index:03d}_{level}.mp4"
+  clip: "{name}_{index:03d}_tong_hop.mp4"
+  legacy_clip: "{name}_{index:03d}_{level}.mp4"
+  window_clip: "{name}_{index:03d}_accident_{window_s:g}s.mp4"
+  clip_preset: veryfast
   labels: moc_kiem_tra.csv
   chart: "{name}.png"
   time_ticks: 36
@@ -23,25 +26,22 @@ detect:
     levels: 2
     percentile: 90
   extensions: [.mp4, .avi, .mov, .mkv]
-  target_fps: 10
+  fps_divisor: 10       # Lấy phần nguyên của FPS nguồn chia cho giá trị này.
   fallback_fps: 30
-  confidence: 0.30
+  confidence: 0.50      # Điểm Accident tối thiểu trên mỗi mẫu, tính cả ngưỡng.
+  window_s: 2
+  min_consecutive: 3    # Số mẫu liên tiếp trong cửa sổ để báo.
+  display_confidence: 0.30  # Giữ điểm thấp hơn ngưỡng báo để xem trên biểu đồ.
   batch: 8
   imgsz: 640
   scene_size: [160, 90]
   scene_bins: [30, 32]
   scene_correlation: 0.40
-  min_ratio: 0.50
-  min_hits: 3
-  mean_slow: 0.38
-  mean_fast: 0.40
-  fast: {window_s: 0.70, hits: 4}
-  low_fps: {below: 6, window_s: 1.0, hits: 3}
-  pre_s: 5
-  post_s: 8
+  pre_s: 4
+  post_s: 3
   cameras:
-    cctv: {window_s: 2.0, iou: 0.30, peak: 0.60, cooldown_s: 60}
-    dash: {window_s: 1.0, iou: 0.15, peak: 0.78, cooldown_s: 10}
+    cctv: {iou: 0.30, motion_csv: "{name}_tracking.csv"}
+    dash: {motion_csv: "{name}_flow.csv"}
 drive:
   folder_id: 16w6yDwEDq1yYrxgu3UcTc3d9c5DZsPDD
   folder_name: accident

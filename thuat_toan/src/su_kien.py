@@ -1,10 +1,11 @@
 import json
-from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
 import numpy as np
+
+from .accident_2s import Accident2s
 
 
 def load_roi(path):
@@ -27,31 +28,9 @@ def iou(a, b):
 
 @dataclass
 class Track:
-    start: float
     box: list
     last: float
     ident: int
-    hits: deque = field(default_factory=deque)
-    record: dict = None
-
-
-def level(track, t, count, step, camera, fast, cfg):
-    window = camera["window_s"]
-    while track.hits and round(t - track.hits[0][0], 9) >= window:
-        track.hits.popleft()
-    if not track.hits:
-        return None
-    scores = [s for _, s in track.hits]
-    if (round(t - track.start + step, 9) >= window
-            and len(scores) >= max(cfg["min_hits"], cfg["min_ratio"] * count)
-            and sum(scores) / len(scores) >= cfg["mean_slow"]
-            and max(scores) >= camera["peak"]):
-        return "xac_nhan"
-    recent = [s for ts, s in track.hits if round(t - ts, 9) < fast["window_s"]]
-    if (len(recent) >= fast["hits"] and sum(recent) / len(recent) >= cfg["mean_fast"]
-            and max(recent) >= camera["peak"]):
-        return "nghi_ngo"
-    return None
 
 
 def inside_roi(box, roi):
@@ -59,69 +38,57 @@ def inside_roi(box, roi):
     return roi is None or cv2.pointPolygonTest(roi, point, False) >= 0
 
 
-def find_events(data, cam, cfg, roi=None, timeline=None):
-    camera = cfg["cameras"][cam]
-    window = camera["window_s"]
-    step = 1 / min(cfg["target_fps"], data["fps"])
-    fast = cfg["low_fps"] if data["fps"] < cfg["low_fps"]["below"] else cfg["fast"]
-    events, active, frames = [], [], deque()
-    next_id = 1
-    for i, (t, correlation, boxes) in enumerate(data["samples"]):
-        if correlation < cfg["scene_correlation"]:
-            active.clear()
-            frames.clear()
-        frames.append(t)
-        while frames and round(t - frames[0], 9) >= window:
-            frames.popleft()
-        active = [e for e in active if round(t-e.last, 9) < (
-            camera["cooldown_s"] if e.record else window)]
-        free = active.copy()
-        matched = []
-        score = 0.
-        for box in boxes:
-            if box[4] < cfg["confidence"] or not inside_roi(box, roi):
-                continue
-            track = max(free, key=lambda e: iou(e.box, box), default=None)
-            if track and iou(track.box, box) >= camera["iou"]:
-                free.remove(track)
-            else:
-                track = Track(t, box, t, next_id)
-                next_id += 1
-                active.append(track)
-            matched.append(track.ident)
-            score = max(score, box[4])
+def track_boxes(boxes, active, next_id, t, min_iou):
+    free = active.copy()
+    matched = []
+    for box in boxes:
+        track = max(free, key=lambda e: iou(e.box, box), default=None)
+        if track and iou(track.box, box) >= min_iou:
+            free.remove(track)
             track.box, track.last = box, t
-            track.hits.append((t, box[4]))
-
-        if timeline is not None:
-            timeline.append(dict(frame=data["indices"][i], time=t, score=score,
-                                 ids=matched, flow=data["flow"][i]))
-        for track in active:
-            status = level(track, t, len(frames), step, camera, fast, cfg)
-            if status is None:
-                continue
-            conf = max(s for _, s in track.hits)
-            if track.record is None:
-                track.record = dict(start=track.start, time=t, level=status, conf=conf)
-                events.append(track.record)
-            else:
-                track.record["conf"] = max(conf, track.record["conf"])
-                if status == "xac_nhan" and track.record["level"] == "nghi_ngo":
-                    track.record.update(level=status, time=t)
-    return events
-
-
-def merge_clips(events, duration, cfg):
-    clips = []
-    for event in sorted(events, key=lambda e: e["start"]):
-        start = max(0., event["start"] - cfg["pre_s"])
-        end = min(duration, event["time"] + cfg["post_s"])
-        if clips and start <= clips[-1]["end"]:
-            clip = clips[-1]
-            clip["end"] = max(clip["end"], end)
-            clip["conf"] = max(clip["conf"], event["conf"])
-            if event["level"] == "xac_nhan":
-                clip["level"] = "xac_nhan"
         else:
-            clips.append(dict(start=start, end=end, level=event["level"], conf=event["conf"]))
+            track = Track(box, t, next_id)
+            next_id += 1
+            active.append(track)
+        matched.append(track.ident)
+    return matched, next_id
+
+
+def find_events(data, cam, cfg, roi=None, timeline=None):
+    detector = Accident2s(data["fps"], cfg)
+    active, next_id = [], 1
+    for i, (t, correlation, boxes) in enumerate(data["samples"]):
+        boxes = [box for box in boxes if inside_roi(box, roi)]
+        score = max((box[4] for box in boxes), default=None)
+        streak = detector.update(t, score)
+        if timeline is not None:
+            matched = []
+            if cam == "cctv":
+                if correlation < cfg["scene_correlation"]:
+                    active.clear()
+                active = [track for track in active if t - track.last < detector.window]
+                matched, next_id = track_boxes(boxes, active, next_id, t, cfg["cameras"][cam]["iou"])
+            timeline.append(dict(frame=data["indices"][i], time=t, score=score or 0.,
+                                 ids=matched, flow=data["flow"][i], threshold=cfg["confidence"],
+                                 streak=streak, rate=detector.rate, ready=int(detector.current is not None)))
+    return detector.events
+
+
+def plan_clips(events, duration, fps, cfg):
+    clips = []
+    for event in sorted(events, key=lambda e: e["time"]):
+        # Mốc kết thúc loại trừ nên lấy hết khung đã kích hoạt cảnh báo.
+        window_end = min(duration, max(cfg["window_s"], event["time"] + 1 / fps))
+        window_start = max(0., window_end - cfg["window_s"])
+        start = max(0., window_start - cfg["pre_s"])
+        end = min(duration, window_end + cfg["post_s"])
+        notes = []
+        for part, missing in (("trước", cfg["pre_s"] - window_start),
+                              ("cửa sổ", cfg["window_s"] - duration),
+                              ("sau", window_end + cfg["post_s"] - duration)):
+            if round(missing, 3) > 0:
+                notes.append(f"Thiếu {missing:.3f} giây phần {part}")
+        clips.append(dict(start=start, end=end, window_start=window_start, window_end=window_end,
+                          time=event["time"], level=event["level"], conf=event["conf"],
+                          note=". ".join(notes)))
     return clips

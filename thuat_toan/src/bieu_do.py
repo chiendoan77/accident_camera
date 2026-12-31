@@ -23,7 +23,7 @@ def plot_line(ax, times, values):
 def draw(target, video, cam, samples, events, cfg):
     times = np.array([s["time"] for s in samples])
     scores = np.array([s["score"] for s in samples])
-    peak = cfg["cameras"][cam]["peak"]
+    threshold = cfg["confidence"]
     fig = Figure(figsize=(14, 7.5), dpi=120, facecolor="white")
     upper, lower = fig.subplots(2, 1, sharex=True, height_ratios=(2, 1))
     fig.subplots_adjust(left=.042, right=.935, bottom=.06, top=.784, hspace=.37)
@@ -40,17 +40,17 @@ def draw(target, video, cam, samples, events, cfg):
     upper.set_ylim(-.025, 1.06)
     upper.set_yticks(np.linspace(0, 1, 6))
     if len(times) == 1:
-        upper.set_xlim(times[0], times[0] + 1 / cfg["target_fps"])
+        upper.set_xlim(times[0], times[0] + cfg["window_s"])
         upper.set_xticks(times)
     else:
         upper.set_xlim(times[0], times[-1])
     plot_line(upper, times, scores)
-    upper.axhline(peak, color="#8995A6", ls=(0, (4, 4)), lw=1, label=f"Ngưỡng đỉnh {peak:.0%}")
-    for level, color, label in (("xac_nhan", "#098075", "Xác nhận"), ("nghi_ngo", "#CF7800", "Nghi ngờ")):
-        alerts = [e["time"] for e in events if e["level"] == level]
-        if alerts:
-            upper.scatter(alerts, [1.025] * len(alerts), color=color, marker="v", s=40,
-                          zorder=4, clip_on=False, label=label)
+    upper.axhline(threshold, color="#8995A6", ls=(0, (4, 4)), lw=1,
+                  label=f"Accident ≥ {threshold * 100:g}%")
+    if events:
+        upper.scatter([e["time"] for e in events], [1.025] * len(events),
+                      color="#098075", marker="v", s=40, zorder=4, clip_on=False,
+                      label=f"{cfg['min_consecutive']} mẫu liên tiếp trong {cfg['window_s']:g} giây")
     upper.legend(loc="lower right", bbox_to_anchor=(1, 1.17), ncol=3,
                  frameon=False, labelcolor=MUTED, fontsize=10, borderaxespad=0)
     if not scores.any():

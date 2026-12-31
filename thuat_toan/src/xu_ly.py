@@ -5,7 +5,7 @@ import cv2
 
 from . import bao_cao as report
 from .lay_mau import accident_class, scan
-from .su_kien import find_events, merge_clips
+from .su_kien import find_events, plan_clips
 
 
 def run(jobs, out, cfg, analyze, roi=None):
@@ -21,7 +21,7 @@ def run(jobs, out, cfg, analyze, roi=None):
                 duration = data["duration"]
                 timeline = []
                 events = find_events(data, cam, cfg, roi, timeline)
-                clips = merge_clips(events, duration, cfg)
+                clips = plan_clips(events, duration, data["fps"], cfg)
                 row = report.export(path, out, clips, events, cfg, cam, timeline)
             except Exception as exc:
                 row = [path.name, report.ERROR, "", "", 0]
@@ -30,7 +30,7 @@ def run(jobs, out, cfg, analyze, roi=None):
             stream.flush()
             rows.append(row)
             records.append((path.name, cam, duration))
-            print(f"{path.name} ({cam}) {row[1]} — {row[-1]} clip", flush=True)
+            print(f"{path.name} ({cam}) {row[1]} — {row[-1]} cặp video", flush=True)
     report.update_labels(out, records, cfg)
     return rows
 

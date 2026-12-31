@@ -2,6 +2,26 @@
 
 [Quy trình](quy_trinh.md) · [Thuật toán](thuat_toan.md)
 
+## Kiểm tra xuất từng cặp 9 giây và 2 giây trên 44 video
+
+Đã xét 7.775 mẫu của 35 video CCTV và 9 video dashcam. Có 27 video phát cảnh báo, tạo 120 cặp CCTV và 40 cặp dashcam. Mỗi lần báo có một cặp riêng, kể cả khi hai đoạn tổng hợp chồng nhau. Số cặp không đại diện cho số vụ tai nạn thực tế. Chưa có mốc tai nạn đã kiểm chứng.
+
+Đã kiểm tra thời lượng 320 MP4 theo CSV, cho phép sai lệch tối đa một khung hình và làm tròn mốc đến mili giây. Có 14 bản tổng hợp thiếu thời lượng nguồn. Biểu đồ của 5 nguồn chạy thử trước đó giữ nguyên. Hai lần báo ở 1.mp4 tạo hai cặp riêng, cùng dùng một PNG và hai CSV.
+
+## Kiểm tra quy tắc accident_2s trên 5 video trước khi tách cặp
+
+Chạy trực tiếp với `best.pt`, lấy phần nguyên của FPS chia 10. Yêu cầu 3 mẫu liên tiếp đạt ít nhất 50% trong 2 giây. Cả hai loại camera dùng cùng ngưỡng. Các phần bên dưới ghi lại lịch sử thử thuật toán trước đây.
+
+| Video | Mẫu/giây | Số mẫu đạt ngưỡng | Lần báo (giây) | Số clip |
+|---|---:|---:|---|---:|
+| 5.mp4 | 3 | 9 | 10,667 | 1 |
+| 1.mp4 | 3 | 24 | 23,000 và 24,667 | 1 |
+| 3.mp4 | 2 | 0 | Không báo | 0 |
+| 7.mp4 | 3 | 0 | Không báo | 0 |
+| 8.mp4 | 3 | 8 | Không báo | 0 |
+
+Ở 8.mp4, chuỗi dài nhất chỉ có 2 mẫu đạt ngưỡng. Ở 1.mp4, clip tạo ra nằm về cuối video và bỏ qua mốc tham khảo 8,2 giây. Cần đối chiếu thêm trước khi kết luận về độ chính xác.
+
 ## 31/12/2026 · Kiểm tra các trường hợp có dấu hiệu bỏ sót
 
 Đã xét 44 video, gồm 35 CCTV và 9 dashcam. Có 7 video không có clip. Trong số này, 3 video không có hộp Accident đạt 0,30, 3 video có hộp nhưng chưa đạt ngưỡng đỉnh và 1 video chưa đạt điều kiện theo thời gian. Chưa thể lấy 7/44 làm tỷ lệ bỏ sót. Chẳng hạn video 8 quay trong cửa hàng.

@@ -3,13 +3,13 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import yaml
 
 import main
-from thuat_toan.src import bao_cao as report, dau_vao, drive, xu_ly
-from thuat_toan.src.su_kien import find_events, iou, load_roi, merge_clips
+from thuat_toan.src import bao_cao as report, dau_vao, drive, lay_mau, xu_ly
+from thuat_toan.src.su_kien import find_events, iou, load_roi, plan_clips
 
 
 class DetectionTests(unittest.TestCase):
@@ -17,34 +17,67 @@ class DetectionTests(unittest.TestCase):
         self.cfg = yaml.safe_load(main.CONFIG.read_text(encoding="utf-8"))["detect"]
         self.box = [0, 0, 10, 10, .9, 0]
 
-    def data(self, hits, count, fps=10):
-        return dict(fps=fps, duration=count/fps, indices=list(range(count)), flow=[None]*count,
-                    samples=[(i/fps, 1., [self.box] if i in hits else []) for i in range(count)])
+    def data(self, hits, count, fps=30):
+        rate = lay_mau.sample_rate(fps, self.cfg)
+        return dict(fps=fps, duration=count/rate, indices=[round(i*fps/rate) for i in range(count)], flow=[None]*count,
+                    samples=[(i/rate, 1., [self.box] if i in hits else []) for i in range(count)])
 
-    def test_exact_half_and_upgrade(self):
-        samples = self.data(range(10), 20)
-        events = find_events(samples, "cctv", self.cfg)
-        self.assertEqual(len(events), 1)
-        self.assertEqual((events[0]["level"], events[0]["time"]), ("xac_nhan", 1.9))
-        samples = self.data(range(9), 20)
-        self.assertEqual(find_events(samples, "cctv", self.cfg)[0]["level"], "nghi_ngo")
+    def test_model_selects_accident_by_name_only(self):
+        model = Mock(names={0: "No Accident", 1: "Accident"})
+        model.predict.return_value = [Mock()]
+        acc_id = lay_mau.accident_class(model)
+        list(lay_mau.infer([(0., 1., object())], model, acc_id, self.cfg))
+        self.assertEqual(model.predict.call_args.kwargs["classes"], [1])
 
-    def test_short_and_low_fps(self):
-        self.assertFalse(find_events(self.data(range(3), 3), "dash", self.cfg))
-        for fps, n in [(10, 4), (5, 3)]:
-            events = find_events(self.data(range(n), n, fps), "dash", self.cfg)
-            self.assertEqual(events[0]["level"], "nghi_ngo")
+    def test_conf_cli(self):
+        for value in ("0.68", "68%", "0,68"):
+            _, args = dau_vao.arguments(["--conf", value], self.cfg)
+            self.assertAlmostEqual(args.conf, .68)
+        with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+            dau_vao.arguments(["--conf", "120%"], self.cfg)
 
-    def test_scene_change_and_one_hit_per_sample(self):
-        samples = self.data(range(4), 4)
-        samples["samples"][2] = (.2, 0., [self.box])
-        self.assertFalse(find_events(samples, "dash", self.cfg))
-        self.assertFalse(find_events(dict(fps=10, samples=[(0, 1., [self.box]*4)]), "dash", self.cfg))
+    def test_source_rate_floor(self):
+        for fps, expected in [(60, 6), (30, 3), (29.97, 2), (25, 2), (5, 1)]:
+            self.assertEqual(lay_mau.sample_rate(fps, self.cfg), expected)
+        self.cfg["fps_divisor"] = 5
+        self.assertEqual(lay_mau.sample_rate(30, self.cfg), 6)
 
-    def test_confidence(self):
-        self.box[4] = self.cfg["cameras"]["dash"]["peak"] - .01
-        self.assertFalse(find_events(self.data(range(10), 10), "dash", self.cfg))
+    def test_consecutive_in_sliding_window(self):
+        for cam in ("cctv", "dash"):
+            for hits in ([], [0, 1], [0, 2, 4], [0, 1, 3, 4]):
+                self.assertEqual(find_events(self.data(hits, 6), cam, self.cfg), [])
+            timeline = []
+            events = find_events(self.data([4, 5, 6, 7], 9), cam, self.cfg, timeline=timeline)
+            self.assertEqual(len(events), 1)
+            self.assertEqual(events[0]["time"], 2.)
+            self.assertEqual(events[0]["last"], 7/3)
+            self.assertEqual([s["ready"] for s in timeline], [0, 0, 0, 0, 0, 0, 1, 1, 0])
+
+    def test_low_fps_and_window_boundary(self):
+        self.assertFalse(find_events(self.data(range(4), 4, 9), "dash", self.cfg))
+        self.cfg["window_s"] = 3
+        self.assertTrue(find_events(self.data(range(4), 4, 9), "dash", self.cfg))
+        self.cfg["min_consecutive"] = 4
+        self.assertFalse(find_events(self.data(range(4), 4, 9), "dash", self.cfg))
+
+    def test_only_one_hit_per_sample_independent_of_track_id(self):
+        samples = self.data([0, 1], 3)
+        samples["samples"][0] = (0, 1., [self.box]*4)
+        self.assertFalse(find_events(samples, "cctv", self.cfg))
+        samples["samples"][2] = (2/3, 1., [[30, 0, 40, 10, .75, 0]])
+        self.assertTrue(find_events(samples, "cctv", self.cfg))
         self.assertAlmostEqual(iou([0, 0, 2, 2], [1, 0, 3, 2]), 1/3)
+
+    def test_inclusive_confidence_and_reset(self):
+        self.box[4] = .5
+        data = self.data(range(5), 5)
+        self.assertEqual(len(find_events(data, "dash", self.cfg)), 1)
+        data["samples"][2] = (2/3, 1., [[0, 0, 10, 10, .4999, 0]])
+        self.assertFalse(find_events(data, "dash", self.cfg))
+        self.cfg["confidence"] = .49
+        self.assertTrue(find_events(data, "dash", self.cfg))
+        self.cfg["confidence"] = .51
+        self.assertFalse(find_events(data, "dash", self.cfg))
 
     def test_roi_bottom_center(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -55,17 +88,36 @@ class DetectionTests(unittest.TestCase):
         self.assertTrue(find_events(data, "cctv", self.cfg, polygon))
         self.assertFalse(find_events(data, "cctv", self.cfg, polygon + 20))
 
-    def test_cooldown(self):
-        data = self.data([0, 1, 2, 3, 30, 31, 32, 33], 34)
-        self.assertEqual(len(find_events(data, "dash", self.cfg)), 1)
-        self.cfg["cameras"]["dash"]["cooldown_s"] = 2
-        self.assertEqual(len(find_events(data, "dash", self.cfg)), 2)
+    def test_one_alarm_per_continuous_run(self):
+        data = self.data([*range(10), 11, 12, 13], 14)
+        events = find_events(data, "dash", self.cfg)
+        self.assertEqual([e["time"] for e in events], [2/3, 13/3])
+        self.assertEqual(len(plan_clips(events, data["duration"], data["fps"], self.cfg)), 2)
 
-    def test_merge_and_clip_bounds(self):
-        events = [dict(start=2, time=3, level="nghi_ngo", conf=.8),
-                  dict(start=12, time=14, level="xac_nhan", conf=.9)]
-        self.assertEqual(merge_clips(events, 16, self.cfg),
-                         [dict(start=0, end=16, level="xac_nhan", conf=.9)])
+    def test_clip_pairs_include_trigger_and_keep_overlaps(self):
+        events = [dict(time=t, level="xac_nhan", conf=.8) for t in (7.9, 8.9)]
+        clips = plan_clips(events, 20, 10, self.cfg)
+        self.assertEqual(len(clips), 2)
+        for i, clip in enumerate(clips):
+            self.assertAlmostEqual(clip["window_start"], 6 + i)
+            self.assertAlmostEqual(clip["window_end"], 8 + i)
+            self.assertAlmostEqual(clip["start"], 2 + i)
+            self.assertAlmostEqual(clip["end"], 11 + i)
+            self.assertEqual(clip["note"], "")
+        self.cfg.update(pre_s=2, window_s=1, post_s=1)
+        clip = plan_clips(events, 20, 10, self.cfg)[0]
+        self.assertAlmostEqual(clip["end"] - clip["start"], 4)
+
+    def test_clip_bounds_near_start_end_and_short_source(self):
+        events = [dict(time=t, level="xac_nhan", conf=.8) for t in (1., 9.9)]
+        first, last = plan_clips(events, 10, 10, self.cfg)
+        self.assertEqual((first["start"], first["window_start"], first["end"]), (0, 0, 5))
+        self.assertEqual((last["start"], last["window_end"], last["end"]), (4, 10, 10))
+        self.assertIn("trước", first["note"])
+        self.assertIn("sau", last["note"])
+        short = plan_clips(events[:1], 1.5, 10, self.cfg)[0]
+        self.assertEqual((short["window_start"], short["window_end"]), (0, 1.5))
+        self.assertIn("cửa sổ", short["note"])
 
     def test_failure_isolation_and_no_clip(self):
         def analyze(path, cam):
@@ -79,7 +131,8 @@ class DetectionTests(unittest.TestCase):
             rows = xu_ly.run(jobs, folder, self.cfg, analyze)
             self.assertEqual([r[1] for r in rows], [report.ERROR, report.NEGATIVE])
             self.assertFalse(list(folder.rglob("*.mp4")))
-            self.assertTrue((folder / "normal" / "normal_mp4.csv").is_file())
+            self.assertEqual({f.name for f in (folder / "normal").iterdir()},
+                             {"normal_mp4.csv", "normal_mp4_flow.csv", "normal_mp4.png"})
             self.assertEqual(report.read_csv(folder / self.cfg["summary"])[1]["so_clip"], "0")
 
     def test_grouped_exports(self):
@@ -88,7 +141,7 @@ class DetectionTests(unittest.TestCase):
             path = Path("cam.01.mp4")
             timeline = []
             events = find_events(self.data(range(20), 30), "cctv", self.cfg, timeline=timeline)
-            clips = [dict(start=1., end=3., level="xac_nhan", conf=.95)]
+            clips = plan_clips(events, 10, 30, self.cfg)
             with patch.object(report, "ffmpeg", side_effect=lambda *args: args[-1].write_bytes(b"clip")):
                 report.export(path, out, clips, events, self.cfg, "cctv", timeline)
             self.assertEqual(list(out.iterdir()), [out / "cam.01"])
@@ -96,26 +149,68 @@ class DetectionTests(unittest.TestCase):
             review = folder / "cam_01_mp4.csv"
             clip = folder / report.read_reviews(review)[0]["clip"]
             self.assertEqual(clip.read_bytes(), b"clip")
-            self.assertEqual(set(folder.iterdir()), {clip, review, review.with_suffix(".png")})
+            alert = folder / report.read_reviews(review)[0]["clip_cua_so"]
+            self.assertEqual(alert.read_bytes(), b"clip")
+            motion = folder / "cam_01_mp4_tracking.csv"
+            self.assertEqual(set(folder.iterdir()), {clip, alert, review, motion, review.with_suffix(".png")})
+            tracking = report.read_csv(motion)
             samples = report.read_csv(review)
             self.assertEqual(len(samples), 30)
-            self.assertEqual(samples[0]["track_ids"], "1")
-            self.assertEqual(samples[19]["canh_bao"], "xac_nhan")
-            self.assertEqual(samples[-1]["track_count"], "0")
+            self.assertEqual(tracking[0]["track_ids"], "1")
+            self.assertNotIn("track_ids", samples[0])
+            self.assertEqual(samples[2]["clip_cua_so"], alert.name)
+            self.assertEqual(samples[2]["canh_bao"], "xac_nhan")
+            self.assertEqual(samples[2]["so_mau_lien_tiep"], "3")
+            self.assertEqual(samples[2]["accident_2s"], "1")
+            self.assertEqual(samples[3]["canh_bao"], "")
+            self.assertEqual(samples[-1]["accident_2s"], "0")
+            self.assertEqual(tracking[-1]["track_count"], "0")
             self.assertEqual(len(report.read_reviews(review)), 1)
 
     def test_failed_export_leaves_previous_results(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             path = Path("cam.mp4")
-            timeline = [dict(frame=0, time=0., score=0., ids=[], flow=None)]
+            timeline = []
+            find_events(self.data([], 1), "dash", self.cfg, timeline=timeline)
             report.export(path, out, [], [], self.cfg, "dash", timeline)
             def fail(*args):
                 args[-1].write_bytes(b"partial")
-                raise RuntimeError("encoding failed")
+                if "accident" in args[-1].name:
+                    raise RuntimeError("encoding failed")
             with patch.object(report, "ffmpeg", side_effect=fail), self.assertRaises(RuntimeError):
-                report.export(path, out, [dict(start=0., end=1., level="nghi_ngo", conf=.8)], [], self.cfg, "dash", timeline)
-            self.assertEqual({p.name for p in (out / "cam").iterdir()}, {"cam_mp4.csv", "cam_mp4.png"})
+                events = [dict(time=0., level="xac_nhan", conf=.8)]
+                report.export(path, out, plan_clips(events, 1., 30, self.cfg), events, self.cfg, "dash", timeline)
+            self.assertEqual({p.name for p in (out / "cam").iterdir()}, {"cam_mp4.csv", "cam_mp4.png", "cam_mp4_flow.csv"})
+
+    def test_overlapping_pairs_share_reports_and_keep_separate_reviews(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            source = Path("cam.mp4")
+            samples = self.data([20, 21, 22, 25, 26, 27], 45)
+            timeline = []
+            events = find_events(samples, "dash", self.cfg, timeline=timeline)
+            clips = plan_clips(events, samples["duration"], samples["fps"], self.cfg)
+            with patch.object(report, "ffmpeg", side_effect=lambda *args: args[-1].write_bytes(b"clip")):
+                report.export(source, out, clips, events, self.cfg, "dash", timeline)
+            folder = out / "cam"
+            self.assertEqual(len(list(folder.glob("*.png"))), 1)
+            self.assertEqual(len(list(folder.glob("*.csv"))), 2)
+            self.assertEqual(len(list(folder.glob("*.mp4"))), 4)
+            motion = report.read_csv(folder / "cam_mp4_flow.csv")
+            self.assertTrue(any(r["truoc_canh_bao"] == "1; 2" for r in motion))
+            table = folder / "cam_mp4.csv"
+            rows = report.read_csv(table)
+            self.assertEqual([i for i, r in enumerate(rows) if r["clip"]], [22, 27])
+            for r in (rows[22], rows[27]):
+                self.assertTrue((folder / r["clip_cua_so"]).is_file())
+                self.assertTrue((folder / r["clip"]).is_file())
+                self.assertAlmostEqual(float(r["den_giay"]) - float(r["tu_giay"]), 9)
+                self.assertAlmostEqual(float(r["den_giay_cua_so"]) - float(r["tu_giay_cua_so"]), 2)
+            report.update_labels(out, [(source.name, "dash", samples["duration"])], self.cfg)
+            rows[27]["duyet"] = "dung"
+            report.write_csv(table, list(rows[0]), [list(r.values()) for r in rows])
+            self.assertEqual(drive.artifacts(folder, self.cfg), [table, folder / rows[27]["clip"]])
 
     def test_labels_and_metrics(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -168,9 +263,12 @@ class DetectionTests(unittest.TestCase):
         data["flow"] = [None, 4.25]
         timeline = []
         events = find_events(data, "dash", self.cfg, timeline=timeline)
-        rows = list(report.sample_rows(timeline, "dash", events, []))
-        self.assertEqual(rows[0][4], "")
-        self.assertEqual(float(rows[1][4]), 4.25)
+        rows = list(report.sample_rows(timeline, events, {}))
+        motion = list(report.motion_rows(timeline, "dash", [dict(start=0, window_start=.3)]))
+        self.assertEqual(motion[0][3], "")
+        self.assertEqual(motion[0][2], "1")
+        self.assertEqual(motion[1][2], "")
+        self.assertEqual(float(motion[1][3]), 4.25)
         self.assertEqual(float(rows[1][2]), .9)
 
     def test_rejects_colliding_outputs_before_processing(self):

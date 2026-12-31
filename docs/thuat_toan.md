@@ -1,27 +1,39 @@
-# Thuật toán phát hiện tai nạn
+# Phát hiện Accident trong cửa sổ trượt 2 giây
 
-## Lấy mẫu và phát hiện
+## Lấy mẫu theo FPS của video
 
-Lấy mẫu theo thời gian với tốc độ tối đa 10 mẫu/giây. Nếu dấu thời gian không hợp lệ, ước tính từ số khung và FPS. So tương quan histogram H–S của hai mẫu liên tiếp. Khi tương quan dưới 0,40, bắt đầu theo dõi lại để tránh nối hai cảnh khác nhau.
+Chia FPS nguồn cho `detect.fps_divisor` rồi lấy phần nguyên. Mặc định số chia là 10. Lấy mẫu đều theo thời gian, ít nhất một mẫu mỗi giây khi nguồn cho phép. Nếu FPS không hợp lệ, dùng `detect.fallback_fps`.
 
-YOLO nhận ảnh gốc theo lô và chỉ giữ hộp thuộc lớp Accident có độ tin cậy từ 0,30. Nếu có ROI, trung điểm cạnh dưới hộp phải nằm trong hoặc trên biên đa giác.
+| FPS nguồn | Mẫu mỗi giây | Mẫu trong 2 giây |
+|---:|---:|---:|
+| 60 | 6 | 12 |
+| 30 | 3 | 6 |
+| 29,97 | 2 | 4 |
+| 25 | 2 | 4 |
+| 15 | 1 | 2 |
 
-## Ghép hộp và xét sự kiện
+Với nguồn dưới 20 FPS, mặc định chỉ lấy được tối đa 2 mẫu trong 2 giây. Khi đó không đủ 3 mẫu liên tiếp để báo. Có thể giảm số chia để lấy mẫu dày hơn.
 
-Mỗi hộp được ghép với vệt theo dõi còn trống có IoU lớn nhất nếu đủ ngưỡng. Mỗi vệt chỉ nhận một hộp trong mỗi mẫu. Bảng dưới ghi các giá trị mặc định theo loại camera.
+## Điều kiện chuyển bước
 
-| Camera | Cửa sổ xác nhận | IoU tối thiểu | Đỉnh tối thiểu | Thời gian giữ vệt đã báo sau lần thấy cuối |
-|---|---:|---:|---:|---:|
-| CCTV | 2 giây | 0,30 | 0,60 | 60 giây |
-| Dash | 1 giây | 0,15 | 0,78 | 10 giây |
+YOLO chỉ trả về lớp `Accident`. Nếu có ROI, giữ hộp có trung điểm cạnh dưới nằm trong hoặc trên biên vùng. Mỗi mẫu lấy điểm cao nhất trong các hộp hợp lệ. Nhiều hộp trong cùng khung vẫn chỉ tính một mẫu.
 
-- **Xác nhận** khi vệt đã đủ thời gian, có ít nhất 3 lần thấy hộp và chiếm ít nhất một nửa số mẫu trong cửa sổ. Trung bình độ tin cậy của các lần thấy hộp phải đạt 0,38 và đỉnh phải đủ ngưỡng camera.
-- **Nghi ngờ** khi có ít nhất 4 lần thấy hộp trong 0,70 giây, trung bình đạt 0,40 và đỉnh đủ ngưỡng. Với video dưới 6 FPS, dùng 3 lần trong 1 giây.
+Cửa sổ `accident_2s` trượt theo từng mẫu. Tại thời điểm t, chỉ xét các mẫu sau t − 2 giây đến hết t. Mỗi mẫu có điểm **từ 0,50 trở lên** nối dài chuỗi. Mẫu thiếu hộp, dưới ngưỡng hoặc bị gián đoạn khi lấy mẫu sẽ ngắt chuỗi.
 
-Một vệt đang nghi ngờ có thể chuyển thành xác nhận và cập nhật giây báo. Các lần thấy tiếp theo trên cùng vệt cập nhật độ tin cậy cao nhất.
+- Đủ 3 mẫu liên tiếp thì báo ngay ở mẫu thứ ba và chuyển sang cắt clip.
+- Chỉ báo một lần trong cùng chuỗi. Mẫu đạt tiếp theo kéo dài đoạn cần giữ. Khi chuỗi bị ngắt, lần báo mới cần đủ 3 mẫu liên tiếp lần nữa.
+- Cả CCTV và dashcam dùng chung quy tắc. Điểm No Accident, chuyển động và ID theo dõi không tham gia quyết định.
 
-## Cắt và đánh giá
+Ví dụ, 55%, 50%, 64% tạo một cảnh báo. Chuỗi 80%, 49%, 90%, 88% chưa đủ vì mẫu 49% đã ngắt chuỗi.
 
-Cắt từ 5 giây trước lần thấy đầu tiên đến 8 giây sau lúc báo, giới hạn trong thời lượng nguồn. Gộp các đoạn chạm hoặc giao nhau, ưu tiên mức xác nhận. Một clip có thể chứa nhiều lần báo. Độ dài thay đổi theo diễn biến.
+## Biểu đồ và cắt clip
+
+Với CCTV, ghép hộp theo IoU để hiển thị ID. Với dashcam, dùng optical flow để hiển thị chuyển động dư. Tương quan histogram H–S giúp tách cảnh cho hai tín hiệu này. `display_confidence` giữ lại điểm thấp để xem biểu đồ. Nếu ngưỡng báo thấp hơn mức hiển thị thì dùng ngưỡng báo khi gọi YOLO.
+
+Mỗi lần báo tạo hai video từ cùng nguồn, kể cả khi các cảnh báo nằm gần nhau. Cửa sổ 2 giây kết thúc ngay sau khung kích hoạt cảnh báo để giữ khung này trong clip. Nếu chưa đủ 2 giây từ đầu nguồn, lấy 2 giây đầu hoặc toàn bộ phần hiện có nếu nguồn ngắn hơn.
+
+Video ngắn chứa đúng cửa sổ trên. Video tổng hợp lấy thêm 4 giây trước cửa sổ và 3 giây sau cửa sổ. Khi đủ nguồn, đoạn từ giây 4 đến giây 6 của video tổng hợp trùng với video ngắn. Nếu thiếu thời lượng ở đầu hoặc cuối thì cắt phần hiện có, ghi chú trong CSV và giữ nguyên tốc độ. Ranh giới thực tế phụ thuộc vào thời điểm từng khung hình của nguồn.
+
+Thời lượng do `detect.pre_s`, `detect.window_s` và `detect.post_s` quy định. Các mẫu chuyển động thuộc khoảng trước cửa sổ mang số thứ tự của cảnh báo tương ứng. Khi các khoảng chồng nhau, một mẫu có thể thuộc nhiều cảnh báo.
 
 Tính riêng từng loại camera. Tỷ lệ bao phủ là phần mốc đã kiểm chứng nằm trong clip. Độ trễ bằng giây báo gần nhất trong clip trừ giây tai nạn. Báo giả mỗi giờ lấy số clip đánh dấu sai chia tổng thời lượng nguồn đã duyệt đủ tính theo giờ. Mốc tham khảo được loại khỏi phép tính.

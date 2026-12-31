@@ -41,6 +41,7 @@ def main(argv=None):
         return uploader.finish()
 
     jobs, roi = dau_vao.select_jobs(args, config, parser)
+    cfg["confidence"] = args.conf
     rows = xu_ly.process(jobs, args, cfg, roi)
     print(f"Đã ghi {len(rows)} video vào {args.out / cfg['summary']}")
     return int(any(row[1] == bao_cao.ERROR for row in rows))

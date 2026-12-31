@@ -7,11 +7,12 @@ dau_vao.py – Nhận tham số, chọn video, kiểm tra camera, vùng quan tâ
 xu_ly.py – Nạp mô hình một lần, điều phối xử lý và cô lập lỗi từng video.
 video.py – Mở, giải phóng video và gọi FFmpeg.
 lay_mau.py – Lấy mẫu, so histogram H–S và nhận diện lớp Accident.
-su_kien.py – Lọc vùng đường, ghép hộp, xét mức cảnh báo và gộp đoạn.
-bao_cao.py – Xuất clip, ghi dữ liệu từng mẫu và bảng duyệt, tổng hợp và tính chỉ số theo camera.
+accident_2s.py – Đếm mẫu Accident liên tiếp trong cửa sổ trượt và báo khi đủ chuỗi.
+su_kien.py – Lọc vùng đường, theo dõi các hộp và tính mốc cắt riêng cho từng lần báo.
+bao_cao.py – Xuất cặp MP4, hai CSV và PNG, tổng hợp và tính chỉ số theo camera.
 chuyen_dong.py – Tính optical flow trên dashcam, trừ dịch chuyển chung.
 bieu_do.py – Vẽ đường điểm Accident và đường chuyển động hoặc số vùng theo dõi trên cùng một PNG.
-drive.py – Đăng nhập và gửi CSV cùng các clip đã duyệt đúng khi có lệnh.
+drive.py – Đăng nhập và gửi CSV duyệt cùng video tổng hợp đã duyệt đúng khi có lệnh.
 speed_ocr.py – Tiện ích đọc tốc độ hiển thị, độc lập với việc xét tai nạn.
 
 tests/test_detect.py – Kiểm thử chọn video, phát hiện, xuất kết quả, duyệt và chọn clip gửi.
