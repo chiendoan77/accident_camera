@@ -30,6 +30,7 @@ runs/
 # Video đầu vào, kết quả và tệp tạm cục bộ
 video_input/
 out_put/
+/ket_qua/
 *.m4v
 *.ts
 *.tmp

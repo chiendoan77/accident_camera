@@ -1,61 +1,44 @@
-# Quy trình phân tích video giao thông
+# Quy trình phát hiện và duyệt clip
 
-[Thuật toán xử lý](thuat_toan.md) · [Quá trình tinh chỉnh](tinh_chinh.md) · [Danh mục tệp](mo_ta.txt)
+## Chọn nguồn
 
-Mỗi video đầu vào có một thư mục kết quả riêng. Hệ thống tìm **một đoạn đáng xem nhất** trong video, kèm bằng chứng để người xem kiểm tra. Một video có thể có nhiều cửa sổ WIN nhưng chỉ xuất một clip tổng hợp.
+Chạy từ thư mục gốc. Không truyền đối số để quét cả hai thư mục `cctv` và `dash` trong `paths.input`. Có thể chọn nhiều video theo tên hoặc đường dẫn, kể cả đường dẫn có khoảng trắng.
 
-## Chạy từ thư mục gốc
+```powershell
+py main.py
+py main.py 5.mp4 1.mp4 --out ket_qua_thu
+py main.py 4.mp4 --cam cctv --roi roi/4.json --out ket_qua_roi
+py main.py "D:\Camera giao thông\hanhtrinh.mp4" --cam dash
+py main.py "D:\Camera01" --cam cctv
+```
 
-Đặt video vào `thuat_toan/video_input/` hoặc truyền đường dẫn trực tiếp. Các đường dẫn trong [cấu hình](../config.yaml) được tính từ thư mục chứa `main.py`. Nếu chưa cài thư viện, chạy `py -m pip install -r requirements.txt` trong môi trường Python của dự án. Kiểm tra ba mô hình tại các đường dẫn `winloss.model`, `frame.presenter_model` và `tracker.detector_model`.
+Loại camera lấy từ tên thư mục chứa video. Nguồn ngoài hai thư mục đã đặt tên dùng `detect.default_camera`. Tham số `--cam` áp dụng cho cả lượt. Khi chọn một thư mục riêng, chương trình chỉ lấy video trực tiếp trong đó. Dùng `--model` để chọn trọng số khác.
 
-| Mục đích | Lệnh trên Windows |
-|---|---|
-| Thử một video và giữ kết quả trên máy | `py main.py --no-upload 7.mp4` |
-| Phân tích một tệp ngoài thư mục đầu vào | `py main.py "D:\Video giao thông\camera 01.mp4"` |
-| Phân tích hai video đã chọn | `py main.py 1.mp4 7.mp4` |
-| Xử lý toàn bộ thư mục đầu vào | `py main.py` |
-| Đăng nhập Google lần đầu hoặc cấp lại quyền | `py main.py --drive-login` |
-| Tải lại kết quả đã ghép của hai thư mục | `py main.py --upload-only 7 A` |
-| Tải lại mọi bộ kết quả đã ghép | `py main.py --upload-only` |
+Mỗi vùng quan tâm (ROI) là một danh sách JSON gồm các đỉnh [x, y] theo pixel ảnh gốc. Chỉ dùng `--roi` cho CCTV có cùng góc quay và kích thước. Bỏ tùy chọn này để xét toàn khung.
 
-**Lưu ý trước khi chạy.** Cấu hình hiện bật tải tự động lên thư mục Drive dùng chung. Dùng `--no-upload` cho một lần chạy hoặc đặt `drive.enabled` thành `false` để tắt mặc định. Khi phân tích lại, chương trình dọn các tệp đầu ra đã cấu hình của video đó. Hãy sao lưu trước nếu cần so sánh hai lần chạy.
+## Duyệt kết quả
 
-## Từ video gốc đến kết quả
+1. Xem kết luận và các giây báo trong `ket_qua/tong_hop.csv`. Một video lỗi sẽ có dòng báo lỗi và lượt chạy tiếp tục.
+2. Mở PNG và CSV trong thư mục theo tên video, ví dụ `ket_qua/4/`. Xem các clip `xac_nhan` trước, sau đó đến `nghi_ngo`. Điền `dung` hoặc `sai` vào cột `duyet` trên dòng có tên clip trong CSV. Danh sách clip hiện hành lấy theo CSV.
+3. Điền giây tai nạn đã xác minh trong cột `giay_tai_nan` của `ket_qua/moc_kiem_tra.csv`. Phân cách nhiều mốc bằng dấu chấm phẩy. Ghi `-` khi đã xác nhận không có tai nạn, để trống khi chưa biết.
+4. Chạy `py main.py --evaluate`. Nếu đã chọn `--out` thì dùng lại cùng thư mục.
 
-1. **Chuẩn hóa video.** Kiểm tra khả năng đọc và FPS. Video thấp hơn 720 px được phóng và làm nét. Video từ 720 px trở lên được dùng trực tiếp.
-2. **Tách cảnh và loại đoạn có người dẫn.** So sánh màu giữa các khung liên tiếp bằng hai kênh H và S. Đánh dấu khoảng có khuôn mặt lớn kéo dài. Bước này chạy trước khi tính điểm để các đoạn bị loại không góp phiếu.
-3. **Tìm sự kiện trong từng cảnh.** Trượt cửa sổ 2 giây, bước 0,25 giây. Kết hợp phiếu mô hình, thay đổi hình ảnh và kiểm tra giao thông. Lưu điểm cùng nhãn của từng cửa sổ.
-4. **Quyết định có thử lại hay không.** Sau khi xử lý hết lượt đầu, lấy số video có WIN chia cho tổng số video đã chọn, kể cả video lỗi. Nếu tỷ lệ dưới 80%, chỉ thử lại các video LOSS xử lý được, lần này thêm kênh V. Giữ nguyên WIN lượt đầu. Nếu lượt bổ sung lỗi, giữ kết quả cũ kèm cảnh báo.
-5. **Chọn đoạn để xem.** Với WIN, chọn cửa sổ điểm cao nhất, phân loại camera, phân tích ngược trước sự kiện rồi cắt clip tổng hợp. Với LOSS, bỏ qua phân loại, theo dõi và cắt tổng hợp. Nếu có cửa sổ hợp lệ, vẫn xuất đoạn 2 giây điểm cao nhất để đối chiếu.
-6. **Xuất báo cáo và tải lên.** Ghi CSV, biểu đồ và kết luận vào `out_put/<tên_video>/`. Sau khi xuất thành công, chương trình tải bộ kết quả WIN nếu đang bật Drive. Lỗi xử lý một video hoặc lỗi tải lên được ghi nhận riêng để các video khác tiếp tục chạy.
+**Chạy lại cùng đích sẽ ghi đè bảng tổng hợp, CSV và biểu đồ của video được xử lý.** Dùng `--out` riêng khi chạy thử.
 
-> Tỷ lệ 80% phụ thuộc vào nhóm video được chọn. Một video LOSS chạy riêng sẽ được thử thêm V. Cùng video đó có thể chỉ chạy H và S khi nằm trong một nhóm có nhiều WIN.
+## Kiểm tra theo loại camera
 
-## Đọc kết quả qua ví dụ video 7
+Chạy `py main.py --cam cctv` hoặc `py main.py --cam dash` để phát hiện riêng từng nhóm. Dùng `py main.py --evaluate --cam cctv` hoặc `py main.py --evaluate --cam dash` để đọc lại kết quả đã duyệt mà không chạy mô hình. Khi dùng thư mục đích riêng, truyền cùng `--out` cho cả hai bước.
 
-Mở `out_put/7/ket_luan.txt` trước. Trong lượt kiểm tra ngày 26/12/2026, cửa sổ được chọn bắt đầu tại **t = 6,500 giây**. Mốc này là đầu cửa sổ trên video gốc. Xe máy và xe tải tiến sát nhau vào khoảng giây 7,6.
+Kết quả đánh giá cho biết số video đã xử lý, số video có mốc xác minh và những mốc bị bỏ sót. Chỉ điền mốc đã kiểm chứng để tránh tính nhầm cảnh chưa rõ.
 
-| Phần của clip | Thời gian trên video gốc | Thời gian trong clip |
-|---|---|---|
-| Trước sự kiện | 2,5–6,5 giây | 0–4 giây |
-| Cửa sổ WIN | 6,5–8,5 giây | 4–6 giây |
-| Sau sự kiện | 8,5–11,5 giây | 6–9 giây |
+## Đọc CSV và biểu đồ
 
-Clip giữ thứ tự thời gian gốc và âm thanh nếu có. Chỉ bước theo dõi xử lý khung hình theo chiều ngược. Độ dài mục tiêu bằng `lookback_s + winloss.window_s + after_s`, hiện là **4 + 2 + 3 = 9 giây**. Nếu chạm đầu, cuối nguồn hoặc khoảng bị loại, clip ngắn hơn và kết luận ghi phần thiếu. Nếu đổi thời lượng, cần chỉnh cả tên `files.clip` nếu muốn tên phản ánh độ dài mới.
+Mỗi dòng CSV ứng với một khung lấy mẫu. `frame` đếm từ 0 trên video gốc, `time_s` là thời điểm lấy mẫu. `accident_conf` là điểm cao nhất của hộp Accident qua ngưỡng và ROI. Số 0 biểu thị mẫu không có hộp hợp lệ. `canh_bao` đánh dấu thời điểm báo. Các cột từ `clip` tới `duyet` chỉ có giá trị ở mẫu đầu tiên trong đoạn cắt.
 
-| Kết quả | Cách kiểm tra |
-|---|---|
-| WIN | Xem `tong_hop_9s.mp4` để hiểu diễn biến và `winloss_2s.mp4` để kiểm tra cửa sổ đã chọn. |
-| LOSS | Đọc lý do trong kết luận. Nếu không có cảnh hợp lệ đủ dài, sẽ không có đoạn 2 giây. |
-| Camera `unknown` | Vẫn có clip tổng hợp khi WIN. Chương trình bỏ qua biểu đồ theo dõi vì chưa đủ căn cứ chọn phương pháp. |
-| Lỗi xử lý | Xem kết luận của video và mục `error` trong [nhật ký chạy](tinh_chinh.log). |
+- Hai đường dùng chung trục thời gian tính bằng giây ở phía trên. Đường xanh phía trên nối điểm Accident của từng mẫu. Đường đứt là ngưỡng đỉnh. Tam giác xanh đánh dấu xác nhận, tam giác vàng đánh dấu nghi ngờ.
+- Với CCTV, đường dưới biểu diễn số vùng Accident được theo dõi ở từng mẫu. `track_ids` là các ID của vùng ghép theo IoU, không định danh từng xe.
+- Với dashcam, đường dưới biểu diễn `flow_pct_s` theo phần trăm chiều rộng ảnh mỗi giây. Đường ngắt ở mẫu thiếu dữ liệu, chẳng hạn lúc đổi cảnh. Đây là chuyển động trên ảnh, không quy đổi ra vận tốc xe.
 
-Trên biểu đồ WIN/LOSS, trục thời gian biểu thị **đầu cửa sổ**. Để kiểm tra từng khung, tra `time_s` trong `du_lieu.csv`. Xem [cách tính và đơn vị đo](thuat_toan.md) trước khi diễn giải điểm và tốc độ.
+## Gửi kết quả khi cần
 
-## Kiểm tra Google Drive
-
-Đích hiện tại là [MODEL_v1/accident](https://drive.google.com/drive/folders/16w6yDwEDq1yYrxgu3UcTc3d9c5DZsPDD). Mỗi thư mục con mang tên bộ kết quả trên máy và chứa CSV, ảnh WIN/LOSS, ảnh Optical Flow hoặc ByteTrack nếu có và clip tổng hợp. Video gốc, đoạn đối chiếu 2 giây và kết luận chỉ lưu trên máy.
-
-- Khi đăng nhập, chọn tài khoản có quyền ghi vào thư mục đích. Quyền OAuth được cấu hình cho phép quản lý Drive. Giữ kín tệp thông tin ứng dụng và token.
-- Chương trình so sánh nội dung bằng MD5, bỏ qua tệp giống hệt và chỉ cập nhật tệp khác nội dung có dấu nhận diện của ứng dụng. Nếu gặp tệp trùng tên của người khác, chương trình báo lỗi và giữ nguyên tệp đó.
-- Khi mạng gián đoạn, xem `docs/drive.log` trên máy rồi chạy `py main.py --upload-only 7` cho thư mục cần thử lại. Lệnh này dùng tên thư mục kết quả, không cần phân tích lại video.
+Xử lý mặc định chỉ lưu trên máy. Dùng `py main.py --drive-login` để đăng nhập Google Drive. Lệnh `py main.py --upload-only 4` gửi CSV duyệt của thư mục 4 cùng các clip đánh dấu `dung`. Bỏ tên thư mục để xét toàn bộ kết quả. Thư mục chưa có clip được duyệt đúng sẽ được bỏ qua.

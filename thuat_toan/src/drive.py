@@ -1,9 +1,9 @@
-import csv
 import hashlib
-import json
-from datetime import datetime
 from pathlib import Path
 
+from .bao_cao import read_csv, read_reviews, review_name, video_folder
+
+ROOT = Path(__file__).resolve().parents[2]
 FOLDER = "application/vnd.google-apps.folder"
 MARKER = {"source": "thuat_toan"}
 
@@ -20,10 +20,10 @@ def connect(c, login=False):
     from google_auth_oauthlib.flow import InstalledAppFlow
     from googleapiclient.discovery import build
 
-    token = Path(c["token"])
+    token = ROOT / c["token"]
     scopes = [c["scope"]]
     if login:
-        clients = list(Path().glob(c["client_secret"]))
+        clients = list(ROOT.glob(c["client_secret"]))
         if len(clients) != 1:
             raise DriveError("Cần đúng một tệp OAuth Desktop theo drive.client_secret.")
         flow = InstalledAppFlow.from_client_secrets_file(str(clients[0]), scopes)
@@ -72,29 +72,47 @@ def describe(exc):
     return f"{type(exc).__name__}. Kiểm tra kết nối và cấu hình Drive."
 
 
-def artifacts(folder, files):
+def login(cfg):
+    try:
+        connect(cfg, login=True)
+    except Exception as exc:
+        print("Đăng nhập Drive thất bại.", describe(exc))
+        return 1
+    print("Đã xác nhận quyền ghi vào", cfg["folder_name"])
+    return 0
+
+
+def artifacts(folder, cfg):
     if folder.is_symlink() or folder.resolve() != folder.parent.resolve() / folder.name:
         raise DriveError("Thư mục kết quả không hợp lệ.")
-    clip = folder / files["clip"]
-    if not clip.exists():
+    videos = [row["video"] for row in read_csv(folder.parent / cfg["labels"])
+              if video_folder(row["video"], cfg).casefold() == folder.name.casefold()]
+    if not videos:
         return []
-    table = folder / files["csv"]
+    if len(videos) != 1:
+        raise DriveError("Nhiều video trùng thư mục kết quả.")
+    video = videos[0]
+    table = folder / review_name(video, cfg)
     if not table.is_file() or table.is_symlink():
         raise DriveError(f"Thiếu CSV hợp lệ. {table.name}")
-    with table.open(encoding="utf-8-sig", newline="") as stream:
-        row = next(csv.DictReader(stream), {})
-    camera = row.get("camera_type")
-    if camera not in ("dash_cam", "cctv", "unknown"):
-        raise DriveError("CSV chưa đủ thông tin camera.")
-    graph = {"dash_cam": "flow", "cctv": "tracks"}.get(camera)
-    paths = [table, folder / files["scores"]]
-    if graph:
-        paths.append(folder / files[graph])
-    paths.append(clip)
-    for path in paths:
+    rows = read_reviews(table)
+    allowed = {
+        (cfg["clip"].format(name=video.replace(".", "_"), index=i, level=level), level)
+        for i in range(1, len(rows) + 1) for level in ("xac_nhan", "nghi_ngo")
+    }
+    clips = []
+    for row in rows:
+        if row["duyet"].strip().lower() != "dung":
+            continue
+        name = row["clip"]
+        if (name, row["muc"]) not in allowed or Path(name).name != name:
+            raise DriveError("Tên clip trong CSV không hợp lệ.")
+        allowed.remove((name, row["muc"]))
+        path = folder / name
         if not path.is_file() or path.is_symlink() or not path.stat().st_size:
             raise DriveError(f"Tệp thiếu, trống hoặc không hợp lệ. {path.name}")
-    return paths
+        clips.append(path)
+    return [table, *clips] if clips else []
 
 
 def checksum(path):
@@ -105,7 +123,7 @@ def checksum(path):
 class Uploader:
     def __init__(self, cfg):
         self.c = cfg["drive"]
-        self.files = cfg["files"]
+        self.cfg = cfg["detect"]
         self.api = None
         self.connection_error = None
         self.failed = 0
@@ -154,7 +172,7 @@ class Uploader:
                 raise DriveError(f"Giữ nguyên tệp khác đã có trên Drive. {path.name}")
         for path in pending:
             old = existing.get(path.name)
-            mime = "text/csv" if path.name == self.files["csv"] else None
+            mime = "text/csv" if path.suffix.lower() == ".csv" else None
             media = MediaFileUpload(str(path), mimetype=mime, resumable=True)
             try:
                 args = dict(media_body=media, supportsAllDrives=True, fields="id")
@@ -174,13 +192,10 @@ class Uploader:
         return changed
 
     def upload(self, folder):
-        entry = dict(time=datetime.now().astimezone().isoformat(timespec="seconds"),
-                     folder=folder.name, destination=self.c["folder_id"])
         try:
-            paths = artifacts(folder, self.files)
+            paths = artifacts(folder, self.cfg)
             if not paths:
-                entry["status"] = "SKIP"
-                print(folder.name, "Bỏ qua vì không có clip tổng hợp.")
+                print(folder.name, "Bỏ qua vì chưa có clip được duyệt đúng.")
                 return
             if self.connection_error:
                 raise DriveError(self.connection_error)
@@ -191,23 +206,12 @@ class Uploader:
                     self.connection_error = describe(exc)
                     raise
             dest = self.destination(folder.name)
-            entry.update(url=dest.get("webViewLink"), files=[p.name for p in paths])
             changed = self.sync(dest, paths)
-            entry.update(status="OK", changed=changed)
             self.done += 1
             print(folder.name, f"Drive đã xác minh {len(paths)} tệp, tải mới hoặc cập nhật {len(changed)}.", flush=True)
         except Exception as exc:
-            entry.update(status="ERROR", error=describe(exc))
             self.failed += 1
-            print(folder.name, "Lỗi Drive", entry["error"], flush=True)
-        finally:
-            try:
-                log = Path(self.c["log"])
-                log.parent.mkdir(parents=True, exist_ok=True)
-                with log.open("a", encoding="utf-8") as stream:
-                    stream.write(json.dumps(entry, ensure_ascii=False) + "\n")
-            except OSError as exc:
-                print("Không ghi được log Drive", exc)
+            print(folder.name, "Lỗi Drive", describe(exc), flush=True)
 
     def finish(self):
         print(f"Drive đã xác minh {self.done} thư mục, lỗi {self.failed}.")

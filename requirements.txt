@@ -2,8 +2,8 @@ ultralytics
 opencv-python
 numpy
 matplotlib
-lap
 pyyaml
 imageio-ffmpeg
 google-api-python-client
 google-auth-oauthlib
+rapidocr-onnxruntime==1.2.3

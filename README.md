@@ -1,37 +1,19 @@
 # accident_camera
 
-Phát hiện tai nạn từ video CCTV và dashcam.
+Phát hiện tai nạn trong video CCTV và camera hành trình bằng YOLO. Đặt `best.pt` ở thư mục gốc và chia video vào `thuat_toan/video_input/cctv` hoặc `thuat_toan/video_input/dash`.
 
-## Cài đặt
+## Chạy trên Windows
 
-    pip install -r requirements.txt
+```powershell
+py -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+py main.py
+```
 
-## Chuẩn bị
+Để chạy riêng một video và giữ kết quả của lần chạy trước, dùng thư mục đích riêng.
 
-Repo không kèm model và video. Cần tự thêm:
+```powershell
+py main.py "D:\Camera\hanhtrinh.mp4" --cam dash --out ket_qua_thu
+```
 
-- `best.pt` ở thư mục gốc (class 0 = accident, 1 = no accident)
-- video (`.mp4`, `.avi`, `.mov`, `.mkv`) trong thư mục `video_inputt/`
-
-## Chạy
-
-    python main.py
-    python main.py video_inputt/v1.mp4 --model best.pt --out runs/main
-
-## Cấu hình
-
-Mọi đường dẫn và ngưỡng nằm trong `config.yaml`.
-
-## Kết quả
-
-    runs/main/
-      summary.csv          # tổng hợp các video
-      v1/
-        ket_luan.txt       # kết luận của video
-        windows.csv        # kết quả từng cửa sổ 3 giây
-        ket_luan.txt       # kết luận 2 bước
-        chart.png
-        result.mp4
-        alarms/            # ảnh + clip, chỉ có khi xác nhận tai nạn
-      v2/
-        ...
+Xem [quy trình](docs/quy_trinh.md), [thuật toán](docs/thuat_toan.md), [tinh chỉnh](docs/tinh_chinh.md) và [mô tả các tệp](docs/mo_ta.txt).
